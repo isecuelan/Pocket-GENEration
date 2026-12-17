@@ -635,3 +635,9 @@ Owner revision: splice material boxes show categories first; tapping a category 
 - Implementation interpretation: valid formulas include already-discovered outcomes as well as new discoveries; hint availability concerns gene knowledge/recipe compatibility, independent of ready blank and housing. Existing mystery-result and production validation remain. Reproduction tab unchanged, lab retains the three-slot-first flow. No changes to existing recipes, categories, artwork, economy, or timers.
 
 Verification: 149 gameplay and 131 UI checks passed (280 total, zero failures); headless launch succeeded. Tests include category-first hierarchy, same-box navigation, dark empty categories, new discovery, exact-partner filters, clearing selection, incompatible inputs, bounds and previous regressions. Physical device/touch and final artwork remain pending. Modified five prototype text files and appended this handoff only.
+
+## Milestone — prototype v0.15: compatible gene entries first (2026-12-18)
+
+Owner revision: prioritize highlighted categories and professions at the top of both gene lists for faster navigation. Implemented bright-compatible items first, dark-unavailable items second, alphabetical within each group. Sorting follows the existing discovery/partner-specific hints and refreshes when they change. Reorder existing buttons in place; return the changed list to the top so newly compatible options are visible. Ordinary timer refreshes preserve scroll position when order is unchanged. No gameplay, recipe, category, art, or other economy changes.
+
+Verification: 149 gameplay and 136 UI checks passed (285 total, zero failures). Added five UI checks covering initial order, ordinary refresh scroll stability, newly compatible category order, partner-specific profession order and alphabetical return when partner cleared. Physical Android QA and final art still pending. Changed prototype/main.gd, test_ui.gd, README.md and append-only handoff only.

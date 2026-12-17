@@ -271,6 +271,12 @@ func run():
  ui.lab_pickers[0].buttons["Maintenance"].pressed.emit()
  check(ui.lab_pickers[0].buttons.is_empty() and ui.lab_pickers[0].rows.get_child(0).text=="No discovered professions","dark category can be explored without exposing unknown genes")
  ui.lab_pickers[0].back.pressed.emit()
+ check(ui.lab_pickers[0].rows.get_child(0).text=="Administration" and ui.lab_pickers[0].rows.get_child(1).text=="Academic" and ui.lab_pickers[1].rows.get_child(0).text=="Administration","both category lists prioritize compatible before alphabetical dark entries")
+ await process_frame
+ ui.lab_pickers[0].scroll.scroll_vertical=100
+ var scroll_before:int=ui.lab_pickers[0].scroll.scroll_vertical
+ ui._refresh_lab()
+ check(scroll_before>0 and ui.lab_pickers[0].scroll.scroll_vertical==scroll_before,"unchanged hints preserve scroll position during timer refresh")
  var same_panel=ui.gene_a
  ui.lab_pickers[0].buttons["Administration"].pressed.emit()
  check(ui.gene_a==same_panel and ui.lab_pickers[0].buttons.has("Mayor") and ui.lab_pickers[0].buttons.has("Secretary") and not ui.lab_pickers[0].buttons.has("Receptionist"),"category opens discovered jobs in same box without spoilers")
@@ -291,13 +297,16 @@ func run():
  check(ui.lab_capsules[0].text=="Ready" and ui.lab_capsules[1].text=="Ready" and ui.lab_capsules[2].text.begins_with("Growing"),"slot states refresh immediately after success")
  ui.lab_capsules[1].pressed.emit()
  check(ui.lab_repro_gene.item_count==3 and ui.lab_pickers[0].buttons["Business"].modulate==Color("bde5a2"),"new discovery immediately highlights newly available category")
+ check(ui.lab_pickers[0].rows.get_child(0).text=="Administration" and ui.lab_pickers[0].rows.get_child(1).text=="Business" and ui.lab_pickers[0].rows.get_child(2).text=="Academic","newly compatible category joins the alphabetically sorted bright group above dark categories")
  ui.lab_pickers[0].buttons["Business"].pressed.emit()
  check(ui.lab_pickers[0].buttons.has("Merchant") and ui.lab_pickers[0].buttons["Merchant"].modulate==Color("bde5a2") and not ui.lab_pickers[0].buttons.has("Cashier"),"only discovered compatible business profession highlighted")
  ui.lab_pickers[0].buttons["Merchant"].pressed.emit()
  check(ui.lab_pickers[1].buttons["Administration"].modulate==Color("bde5a2") and ui.lab_pickers[1].buttons["Business"].modulate==Color("788681"),"second picker hints adjust to first selected profession")
  ui.lab_pickers[1].buttons["Administration"].pressed.emit()
  check(ui.lab_pickers[1].buttons["Secretary"].modulate==Color("bde5a2") and ui.lab_pickers[1].buttons["Mayor"].modulate==Color("788681"),"profession hints use actual chosen partner")
+ check(ui.lab_pickers[1].rows.get_child(0).text=="Secretary" and ui.lab_pickers[1].rows.get_child(1).text=="Mayor","compatible profession is moved ahead of an alphabetically earlier unavailable profession")
  ui.lab_pickers[0].back.pressed.emit()
+ check(ui.lab_pickers[1].rows.get_child(0).text=="Mayor" and ui.lab_pickers[1].rows.get_child(1).text=="Secretary","clearing partner restores alphabetical ordering of compatible professions")
  check(ui.lab_pickers[0].category=="" and ui.lab_pickers[0].selected=="" and ui.lab_pickers[1].buttons["Mayor"].modulate==Color("bde5a2"),"back clears selection and recomputes other picker availability")
  ui.lab_pickers[0].buttons["Administration"].pressed.emit();ui.lab_pickers[0].buttons["Mayor"].pressed.emit();ui.lab_pickers[1].buttons["Secretary"].pressed.emit()
  check(ui.lab_preview.text.contains("Merchant") and not ui.lab_preview.text.contains("???"),"known recipe shown after both genes selected")

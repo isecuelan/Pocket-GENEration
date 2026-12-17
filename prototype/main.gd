@@ -1029,11 +1029,27 @@ func _render_lab_picker(index:int):
 func _update_lab_hints():
  for index in range(lab_pickers.size()):
   var picker=lab_pickers[index];var partner=_lab_selected_gene(1-index)
+  var bright:Array=[]
+  var dark:Array=[]
   for item in picker.buttons:
    var available=city.splice_category_available(item,partner) if picker.category=="" else city.splice_available(item,partner)
    var button:Button=picker.buttons[item]
    button.modulate=Color("bde5a2") if available else Color("788681")
    button.accessibility_name=item+(" — compatible splice available" if available else " — no compatible splice")
+   if available:bright.append(item)
+   else:dark.append(item)
+  # Keep the same button nodes and reorder only when necessary, so routine
+  # countdown refreshes never reset scrolling or interrupt selection.
+  if picker.selected!="":continue
+  bright.sort();dark.sort()
+  var ordered=bright+dark
+  var changed=false
+  for n in range(ordered.size()):
+   var button:Button=picker.buttons[ordered[n]]
+   if button.get_index()!=n:
+    picker.rows.move_child(button,n)
+    changed=true
+  if changed:picker.scroll.scroll_vertical=0
 
 func _refresh_genes():
  if not is_instance_valid(lab_repro_gene):return
