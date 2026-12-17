@@ -374,7 +374,7 @@ Rarity counts: 4 common, 4 uncommon, 3 rare, 1 legendary. All conditions referen
 
 These sample rates and set compositions are provisional; ensure rewards do not dominate city income or grant population outside the time-only clone system. Cards may be stockpiled, and multiple sets may overlap, but inventory copies are consumed only for the exchange selected. UI should show available/required quantities and a confirmation when exchanging scarce cards. No direct player-to-player trading or monetization implied.
 
-## 8B. Gallery system — proposed UI and data design
+## 8B. Gallery system — design approved (2026-12-18)
 
 The Gallery is a persistent encyclopedia and collection-management interface available from the city HUD. Portrait-first Android layout, original retro-futuristic pixel style, clear labels and high-contrast UI; 3 primary tabs: Professions, Creatures, Exchanges. Inventory is a filter/view within Creatures (not a fourth competing main tab). Cards and professions are different systems: professions represent reusable genes, while creature cards are consumable inventory copies with a permanent discovery record. Proposed: regular and premium mystery packs accessible from Creatures via dedicated Packs entry, not a direct card shop. Wildlife surveys accessible through Creatures; daily rewards, achievements, research, events and city sightings also feed the unified inventory. No creature reward for gene splicing.
 
@@ -400,6 +400,36 @@ The Gallery is a persistent encyclopedia and collection-management interface ava
 - Test reverse-order gene recipes, starter visibility, category filters, 0-copy discovered state, repeat card grants, overlapping exchanges, failed redemption with insufficient stock, duplicate claim/restart, offline survey return, accessible text/rarity indicators, and portrait layouts on small Android screens.
 - This is a design specification / wireframe plan only, not implemented and not playtested. Exact creature roster/count, art, pack odds, reward values, Gene Shards skip/conversion and optional events remain pending. Do not present prototype visuals as final assets.
 
+## 8C. Tutorial and first-session onboarding — proposed flow (2026-12-18)
+
+Goal: teach placement, roads, timer-only clone acquisition, splicing, compatible employment and earnings before presenting optional collection or premium systems. Target 5–10 minutes subject to final timers and player pace. No forced ad, premium spending, or purchased blank clones in tutorial. Make tutorial event-driven rather than requiring exact timed taps; allow returning players to skip guidance, retain progress on exit, allow contextual help. Do not block play on optional decoration/Gallery prompts. Defer repair issues during tutorial (proposed); teach repairs on first organic issue after tutorial.
+
+### Starting city
+- 8x8 terrain, 16 movable road tiles, proposed deployable capacity 30. 50,000 ordinary coins. Starter Town Hall, Basic Residence (2 residents), Genesis Laboratory provided free (lab footprint not set). Mayor and Secretary initially assigned to Town Hall, 8 coins/sec; no full occupancy bonus until both additional required slots filled. Road construction locked; existing roads move/reuse without charge. Ensure all starter entrances connect to actual side-midpoint road edges and all buildings are depth sorted. Never bake roads into their sprites.
+- Proposed first ready blank appears through normal population-dependent timer; no automatic purchased clone. At population 2–9 normal timer 30s (proposed), ready queue max 3. Final separate splicing duration TBD; do not silently add a tutorial skip or require Gene Shards.
+
+### Guided sequence
+
+| Step | Player action | Rule demonstrated |
+|---|---|---|
+| 1 | Arrive at city and inspect HUD and Town Hall | 50,000 coins, population 2, 8/s and 2/4 assigned jobs |
+| 2 | Pan/zoom, select a road and move it to a highlighted legal edge | 16 pre-existing roads movable; new roads locked; correct front-door connection and autotiling |
+| 3 | Place second Basic Residence for 5,000, orient SW or SE and connect entrance using existing road | Capacity rises 2 to 4 on construction completion (30s proposed) |
+| 4 | Open Genesis Laboratory; select Mayor + Mayor; use a ready blank and free housing to produce Builder | New profession discovered; free clone acquisition via time, one blank per successful splice, Gallery record |
+| 5 | Construct Construction Office for 5,000 on a legal connected 2x1 dirt base | At completion (30s proposed), roads unlock regardless of staffing |
+| 6 | Assign Builder to one Construction Office Builder slot | Income increases by 3/s; show exact profession slot, duplicate staffing and partial income |
+| 7 | Generate/splice Janitor: Secretary + Secretary; assign Janitor to Town Hall | Population 4, household capacity full, income increases 2/s; show distinct workplace rates |
+| 8 | Place third Basic Residence for 5,000; after timer, produce Farmer (Builder + Janitor) and Merchant (Mayor + Secretary) from ready blanks | Housing capacity 6; new professions unlock Farm and General Store; population reaches 6 |
+| 9 | Construct Farm (7,500, 1m proposed) and General Store (10,000, 1m proposed); assign Farmer and Merchant respectively | Income increases 4/s and 5/s; Farm unlocks proposed wildlife surveys |
+| 10 | Optional: place Flower Bed (500), inspect happiness/discount and Gallery; introduce ongoing goals | 1 happiness, 1.67% discount at 30 capacity; permanent profession discovery; creature cards and optional acquisition introduced later |
+
+No forced extra road purchases in affordability baseline; arrange the 16 existing roads to provide access, choose valid placement locations. Construction Office road unlock is permanent once completed (proposed). If placement fails, show valid cells and do not consume coins or capacity. A player may complete already-satisfied goals if they explore out of order; never charge twice for a tutorial milestone. If changing population counts or discovering a recipe, re-check housing and blank availability before commit. No reward is necessary to afford the outlined path; optional one-time tutorial rewards remain pending.
+
+### Arithmetic feasibility check, not a playtest
+Two additional Basic Residences 10,000 + Construction Office 5,000 + Farm 7,500 + General Store 10,000 = 32,500; optional Flower Bed 500 gives gross spend 33,000 and 17,000 starting coins remaining before earned income or discounts. Starting 2 clones + Builder, Janitor, Farmer, Merchant = 6 clones; three residences supply 6 beds. Foundation assigned job income 5 Mayor + 3 Secretary + 3 Builder + 2 Janitor + 4 Farmer + 5 Merchant = 22 coins/sec, no full occupancy bonus/housing upgrades. Occupied capacity after steps: Town Hall 4 + 3 houses 3 + Construction Office 2 + Farm 9 + General Store 1 + Flower Bed 1 = 20, excluding Lab; at proposed capacity 30, up to 10 remain for Lab/other placements. Physical map has 64 cells; above buildings/decor plus 16 roads occupy 36 before Lab. These counts establish budget and nominal capacity feasibility only, not exact spatial placement or road routing; choose and verify starter Lab footprint and 8x8 map separately in Godot. Four new blanks take at least 2 minutes under the proposed 30s early clone timer if acquired sequentially; separate splicing and construction scheduling TBD.
+
+Post-tutorial prompt: encourage players to discover recipes, complete job slots, build larger houses, expand and decorate; introduce maintenance, wildlife surveys, exchange sets and approved card sources when available. Gene Shards not required; teach their use after a natural wait, once premium rules and acquisition are approved. Explain offline income on first return (70%, max 10h), never imply full-rate offline earnings.
+
 ## 9. Progress tracker and next work
 
 | Milestone | State |
@@ -413,15 +443,16 @@ The Gallery is a persistent encyclopedia and collection-management interface ava
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
 | 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
 | 20+ decorations | 20 designs approved; prices and happiness provisional pending balance testing; artwork pending |
-| Creature collection and Gallery | Seven acquisition methods, duplicates and set exchanges approved; 12 test creature concepts and Gallery UI specification drafted; rewards/odds/implementation pending |
-| Tutorial, balancing, implementation | Pending |
+| Creature collection and Gallery | Seven acquisition methods, duplicates and set exchanges approved; Gallery design accepted; 12 test creature concepts and rewards/odds/implementation pending |
+| Tutorial | First-session sequence drafted; arithmetic feasibility verified; approval, spatial test and timer playtest pending |
+| Economy balancing and implementation | Pending |
 | Godot/Android build and testing | Pending; no implementation or testing claimed |
 
 Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 test clone character designs; 150 planned for public release, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
-### Immediate next milestone: approve Gallery, then tutorial
-1. Review Gallery draft and remaining creature decisions (card counts/roster, survey/reward details and Gene Shards balance); preserve stable gene IDs for the 150-profession launch.
-2. Complete tutorial design; verify startup has enough housing, jobs, capacity and coins.
+### Immediate next milestone: approve tutorial, then economy simulation
+1. Review tutorial draft; confirm Lab footprint and splicing duration; remaining creature decisions (card counts/roster, rewards/odds and Gene Shards balance) stay open.
+2. Verify precise starting map layout and road access, then test the tutorial with final timers and road pricing.
 3. Simulate early/mid/late economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize numerical balance in centralized configuration.
 4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI and Android performance testing with the 60-profession build.
 5. After test balance is validated, expand to 150 professions for public release: 90 additional original professions, recipes, compatible exact employment slots (new/revised buildings only with approval), character art, Gallery entries and regression tests. Rebalance the larger content set before publication.
@@ -451,3 +482,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Premium currency named:** owner selected Gene Shards, replacing the suggested Gene Credits name. Recorded requested uses and provisional details requiring approval (splicing/construction skip behavior, expansion discount stacking, premium packs and coin conversion); previous time-only blank clone acquisition remains unchanged pending explicit decision. No code/assets modified.
 
 - **2026-12-18 — Gallery design drafted:** three-tab portrait Gallery spec (Professions, Creatures with inventory/pack/survey entries, Exchanges), discovery versus inventory separation, stable IDs, filters, detail views, safe reward transactions and save/validation checklist. Owner review pending; no game UI, artwork or code implemented. Only this handoff updated. Next: tutorial and economy simulation.
+
+- **2026-12-18 — Gallery accepted; first-session tutorial drafted:** owner approved moving on to player onboarding. Documented ten-step optional-guidance sequence with approved road, housing, clone, job and progression rules. Arithmetic feasibility: 33,000 total proposed spend including flower bed, 17,000 coins remaining before income, 6 beds/6 clones, 22/s income, 20 deployable tiles before Lab. Lab footprint, exact 8x8 routing and timings not tested. No code, UI or artwork modified. Next: review tutorial and economy simulation.
