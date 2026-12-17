@@ -374,6 +374,32 @@ Rarity counts: 4 common, 4 uncommon, 3 rare, 1 legendary. All conditions referen
 
 These sample rates and set compositions are provisional; ensure rewards do not dominate city income or grant population outside the time-only clone system. Cards may be stockpiled, and multiple sets may overlap, but inventory copies are consumed only for the exchange selected. UI should show available/required quantities and a confirmation when exchanging scarce cards. No direct player-to-player trading or monetization implied.
 
+## 8B. Gallery system — proposed UI and data design
+
+The Gallery is a persistent encyclopedia and collection-management interface available from the city HUD. Portrait-first Android layout, original retro-futuristic pixel style, clear labels and high-contrast UI; 3 primary tabs: Professions, Creatures, Exchanges. Inventory is a filter/view within Creatures (not a fourth competing main tab). Cards and professions are different systems: professions represent reusable genes, while creature cards are consumable inventory copies with a permanent discovery record. Proposed: regular and premium mystery packs accessible from Creatures via dedicated Packs entry, not a direct card shop. Wildlife surveys accessible through Creatures; daily rewards, achievements, research, events and city sightings also feed the unified inventory. No creature reward for gene splicing.
+
+### Professions tab
+- Show discovered/total count (test 60 incl. Mayor and Secretary; release 150), category filter, search discovered names, discovered/undiscovered/all filter.
+- Portrait tiles show discovered profession name/icon and optional owned clone count. Undiscovered tiles show silhouettes and question marks, not exact recipes; category may be visible as a hint. Stable IDs PG001–PG150; adding content must not invalidate existing saves.
+- Detail: name, primary category, original chibi portrait, unlocked recipe (if discovered), clone count, employed/unemployed count, compatible workplaces and their per-slot rates; show building-specific income (not fixed profession salary). Link to Genesis Laboratory to reproduce gene, not directly grant clone or bypass housing/time. Actual assignment belongs to city/building management.
+- Starting Mayor and Secretary marked discovered by default; no recipe required; reproducing them uses a ready blank clone. First-discovery persistence independent of clone count; no duplicates in unique profession count.
+
+### Creatures tab
+- Show unique discovered/total count and inventory copies as separate numbers. Grid with portrait, name, rarity (color + text), quantity badge and new indicator. Undiscovered entries are silhouettes with habitat clues.
+- Filters: All, Discovered, Undiscovered, Owned; rarity, habitat; search discovered names; sort by ID/rarity/quantity. Creature card detail includes original art, name, stable ID, rarity, habitat, lore, discovery date/known conditions, inventory count, eligible exchange recipes. Discovery and acquisition history may be shown if available; don't reveal unavailable future event details.
+- Exchanging the last copy leaves species discovered and visible in Gallery, with quantity 0; it simply becomes unavailable for exchanges. Opening packs or receiving sighting/achievement/daily/event/research rewards does not erase earlier discovery.
+- Proposed Packs entry displays coin or Gene Shard cost, card count, actual drop probabilities and any guaranteed rarity before confirmation; no direct card shop. Use premium rules only once approved. Survey entry shows target clue, requirements, timer or ready state; acquisition never consumes clone.
+
+### Exchanges tab
+- Named sets grouped by Ready, Incomplete, Redeemed history. Each tile shows required creature portraits/IDs, owned/required quantities and reward. Ready state iff inventory meets all required quantities. Overlapping sets compete for the same individual copies.
+- Exchange confirmation shows exact cards to consume, remaining counts and guaranteed rewards; allow cancellation without mutation. Revalidate inventory at confirmation; deduct required counts and award reward atomically, then show updated counts and reward. Repeatable sets remain available after redemption; one-off cosmetic rewards (if later approved) marked claimed. No extra currency beyond ordinary coins and proposed Gene Shards. Disable exchange if any count insufficient.
+- Gallery progress tracks unique recorded cards, never total duplicates. Optional completion reward proposals deferred for economy balancing.
+
+### Implementation / verification checklist
+- Use stable data IDs, a profession discovery set, clone employment/housing records, creature discovery map, per-card nonnegative quantity, survey/reward transaction IDs, explicit exchange recipes and redemption history. Persist balance and inventory atomically with reward grants; prevent replays/double claims. Keep profession and creature data separate; migrate test saves safely to larger release data.
+- Test reverse-order gene recipes, starter visibility, category filters, 0-copy discovered state, repeat card grants, overlapping exchanges, failed redemption with insufficient stock, duplicate claim/restart, offline survey return, accessible text/rarity indicators, and portrait layouts on small Android screens.
+- This is a design specification / wireframe plan only, not implemented and not playtested. Exact creature roster/count, art, pack odds, reward values, Gene Shards skip/conversion and optional events remain pending. Do not present prototype visuals as final assets.
+
 ## 9. Progress tracker and next work
 
 | Milestone | State |
@@ -387,15 +413,15 @@ These sample rates and set compositions are provisional; ensure rewards do not d
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
 | 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
 | 20+ decorations | 20 designs approved; prices and happiness provisional pending balance testing; artwork pending |
-| Creature collection and Gallery | 12 test card concepts proposed; seven acquisition methods, duplicate cards and set exchanges owner-approved; detailed reward schedules, odds and Gallery UI pending |
+| Creature collection and Gallery | Seven acquisition methods, duplicates and set exchanges approved; 12 test creature concepts and Gallery UI specification drafted; rewards/odds/implementation pending |
 | Tutorial, balancing, implementation | Pending |
 | Godot/Android build and testing | Pending; no implementation or testing claimed |
 
 Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 test clone character designs; 150 planned for public release, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
-### Immediate next milestone: approve creature collection, then Gallery
-1. Review creature survey mechanics, card roster and test/release creature counts; preserve stable gene IDs for the planned 150-profession launch; refine splicing transaction/UI rules during implementation.
-2. Complete Gallery and tutorial design; verify startup has enough housing, jobs, capacity and coins.
+### Immediate next milestone: approve Gallery, then tutorial
+1. Review Gallery draft and remaining creature decisions (card counts/roster, survey/reward details and Gene Shards balance); preserve stable gene IDs for the 150-profession launch.
+2. Complete tutorial design; verify startup has enough housing, jobs, capacity and coins.
 3. Simulate early/mid/late economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize numerical balance in centralized configuration.
 4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI and Android performance testing with the 60-profession build.
 5. After test balance is validated, expand to 150 professions for public release: 90 additional original professions, recipes, compatible exact employment slots (new/revised buildings only with approval), character art, Gallery entries and regression tests. Rebalance the larger content set before publication.
@@ -423,3 +449,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Creature card acquisition methods selected:** owner approved wildlife surveys, daily rewards, mystery packs, achievements, city sightings, research facility and limited-time events. Explicitly excluded gene-splicing card bonuses and direct card shop. Existing coin-only economy and duplicate-card set exchanges retained. Details and balance pending; no code/art modified.
 
 - **2026-12-18 — Premium currency named:** owner selected Gene Shards, replacing the suggested Gene Credits name. Recorded requested uses and provisional details requiring approval (splicing/construction skip behavior, expansion discount stacking, premium packs and coin conversion); previous time-only blank clone acquisition remains unchanged pending explicit decision. No code/assets modified.
+
+- **2026-12-18 — Gallery design drafted:** three-tab portrait Gallery spec (Professions, Creatures with inventory/pack/survey entries, Exchanges), discovery versus inventory separation, stable IDs, filters, detail views, safe reward transactions and save/validation checklist. Owner review pending; no game UI, artwork or code implemented. Only this handoff updated. Next: tutorial and economy simulation.
