@@ -159,9 +159,9 @@ Order-independent pairs, proposed single result per pair, unlocked genes reusabl
 
 Collisions: PG009 vs PG031 (Secretary+Cashier); PG015 vs PG034 (Builder+Mechanic). Resolve logically, verify unordered uniqueness, reachability from starters, absence of circular dependency and all outputs. Exact discoverable count remains an owner decision.
 
-## 7. Current 30-building draft — NEXT design phase
+## 7. Functional building database — 30/30 design-approved
 
-This is the prior proposed building database with the most recent revised prices and earlier population/time thresholds. Rates per individual slot still pending. Each job below specifies its required number of clones. Footprints use the approved base standards; all capacities <=10. Population and prices are provisional, not final/playtested. One copy of each listed building provides 193 total employment slots, not counting any lab or residences.
+This table records the approved building roster with revised baseline prices and earlier population/time thresholds. Exact per-slot rates and maintenance details follow below. Each job below specifies its required number of clones. Footprints use the approved base standards; all capacities <=10. Population and prices are provisional, not final/playtested. One copy of each listed building provides 193 total employment slots, not counting any lab or residences.
 
 | # | Building | Base | Unlock gene / pop | Coins | Build time | Exact job slots |
 |---|---|---|---|---:|---|---|
@@ -196,7 +196,7 @@ This is the prior proposed building database with the most recent revised prices
 |29|Aerospace Center|3x3 concrete|Aerospace Engineer / 135|16,000,000|18h|Aerospace Engineer×3, Pilot×2, Physicist×1, Mechanic×1, Energy Engineer×1, Technician×1|
 |30|Spaceport|3x3 concrete|Astronaut / 150|20,000,000|24h|Astronaut×3, Pilot×2, Aerospace Engineer×2, Security Guard×1, Technician×1, Scientist×1|
 
-Stages 1–5 each contain six consecutive buildings. Proposed special Genesis Laboratory is separate from the 30 (starter, clone generation/splicing, no final footprint yet). Proposed rate ranges per slot: foundation 2–6/s, community 4–12/s, urban 8–20/s, modern 15–35/s, futuristic 25–50/s. Prior worked example School: Teacher 8/s x2, Librarian 6/s, Janitor 4/s, Security Guard 5/s; 31/s base and 46.5/s full occupancy. Town Hall example Mayor 5/s, Secretary 3/s each, Janitor 2/s. Other examples: Janitor School 4/s, Hospital 8/s, Mall 10/s. Do not treat examples as locked rates until complete table approved.
+Stages 1–5 each contain six consecutive buildings. Proposed special Genesis Laboratory is separate from the 30 (starter, clone generation/splicing, no final footprint yet). Proposed rate ranges per slot: foundation 2–6/s, community 4–12/s, urban 8–20/s, modern 15–35/s, futuristic 25–50/s. Prior worked example School: Teacher 8/s x2, Librarian 6/s, Janitor 4/s, Security Guard 5/s; 31/s base and 46.5/s full occupancy. Town Hall example Mayor 5/s, Secretary 3/s each, Janitor 2/s. Other examples: Janitor School 4/s, Hospital 8/s, Mall 10/s. The approved numerical baseline is recorded below; values remain adjustable after testing.
 
 ### Stage 1 — Town Foundation: approved 2026-12-18
 
@@ -213,6 +213,68 @@ Owner approved the six buildings, their prior table specifications, and the foll
 
 Totals: 24 employment slots, 102 coins/sec base, 153 coins/sec fully staffed without housing upgrades (550,800/hour online, 3,855,600 coins at 70% over 10h offline). Rates and repair costs checked by arithmetic only; the full economy requires simulation. Decision on Sawmill and Excavation Site remains pending.
 
+
+### Stages 2–5 — Approved under delegated design authority, 2026-12-18
+
+Owner approved the Stage 2 proposal and authorized completion through Stage 5. Stage 3–5 rates and issue types below are assistant-selected baseline values; all prices, rates, durations and population thresholds remain adjustable after testing. Support roles may earn below a stage's typical rate range. The 50 coins/sec maximum base rate is respected. Building slots, prices, materials and requirements in the preceding 30-building table are retained. Engineering Center is the selected duplicate-functional-building unlock (on completion); Town Hall and Genesis Laboratory remain unique; residences may be repeated from the start. Sawmill and Excavation Site are reserved candidates, not added to the 30-building roster. Repair fees use 0.2% of list price per worker at issue onset; the table includes the maximum at full occupancy.
+
+#### Stage 2 — Community Development
+
+| Building | Per-slot rates (coins/sec × slots) | Base / full income per sec | Issues | Repair per worker / max |
+|---|---|---:|---|---:|
+| Restaurant | Chef 8×2; Waiter 5×2; Cashier 5×1; Janitor 4×1 | 35 / 52.5 | Plumbing, oven malfunction | 60 / 360 |
+| Medical Clinic | Doctor 12×1; Nurse 8×2; Receptionist 5×1 | 33 / 49.5 | Medical equipment, fuse | 80 / 320 |
+| School | Teacher 8×2; Librarian 6×1; Janitor 4×1; Security Guard 5×1 | 31 / 46.5 | Plumbing, fuse | 100 / 500 |
+| Marketplace | Vendor 6×3; Merchant 7×1; Stock Clerk 5×1; Janitor 4×1 | 34 / 51 | Plumbing, electrical | 130 / 780 |
+| Beauty Salon | Barber 7×1; Hairstylist 8×2; Receptionist 5×1 | 28 / 42 | Plumbing, equipment | 160 / 640 |
+| Post Office | Mail Carrier 7×2; Courier 8×1; Secretary 5×1 | 27 / 40.5 | Equipment, electrical | 200 / 800 |
+
+#### Stage 3 — Urban Expansion
+
+| Building | Per-slot rates (coins/sec × slots) | Base / full income per sec | Issues | Repair per worker / max |
+|---|---|---:|---|---:|
+| Police Station | Police Officer 12×3; Detective 16×1; Security Guard 9×1; Secretary 7×1 | 68 / 102 | Network, fuse | 300 / 1,800 |
+| Fire Station | Firefighter 14×3; Driver 9×1; Mechanic 10×1 | 61 / 91.5 | Equipment, plumbing | 400 / 2,000 |
+| Bank | Banker 15×2; Accountant 14×2; Security Guard 10×1; Receptionist 8×1 | 76 / 114 | Network, electrical | 550 / 3,300 |
+| Textile Factory | Tailor 14×2; Factory Worker 9×3; Technician 12×1; Janitor 6×1 | 73 / 109.5 | Machinery, fuse | 700 / 4,900 |
+| Power Station | Electrician 14×2; Energy Engineer 20×1; Technician 13×2; Security Guard 10×1 | 84 / 126 | Transformer, electrical | 900 / 5,400 |
+| Shopping Mall | Merchant 12×2; Cashier 9×2; Stock Clerk 8×2; Janitor 10×2; Security Guard 10×1; Accountant 16×1 | 104 / 156 | Ventilation, plumbing | 1,200 / 12,000 |
+
+#### Stage 4 — Modern Civilization
+
+| Building | Per-slot rates (coins/sec × slots) | Base / full income per sec | Issues | Repair per worker / max |
+|---|---|---:|---|---:|
+| Hospital | Doctor 25×2; Nurse 18×3; Surgeon 35×1; Pharmacist 22×1; Receptionist 12×1; Janitor 8×1; Security Guard 12×1 | 193 / 289.5 | Medical equipment, ventilation | 1,800 / 18,000 |
+| University | Professor 28×3; Teacher 18×2; Librarian 15×1; Researcher 25×2; Janitor 10×1; Security Guard 12×1 | 207 / 310.5 | Network, plumbing | 2,400 / 24,000 |
+| Engineering Center | Architect 30×2; Civil Engineer 32×2; Builder 15×1; Technician 18×1; Secretary 12×1 | 169 / 253.5 | Workstation, network | 3,000 / 21,000 |
+| Media Center | Journalist 22×2; Photographer 20×2; Musician 20×1; Technician 18×1; Receptionist 12×1 | 134 / 201 | Broadcast equipment, network | 3,600 / 25,200 |
+| Game Development Studio | Programmer 25×3; Game Designer 32×2; Musician 18×1; Accountant 20×1 | 177 / 265.5 | Workstation, network | 4,400 / 30,800 |
+| Sports Complex | Athlete 20×4; Coach 25×2; Receptionist 14×1; Janitor 10×1 | 154 / 231 | Equipment, ventilation | 6,000 / 48,000 |
+
+#### Stage 5 — Futuristic Civilization
+
+| Building | Per-slot rates (coins/sec × slots) | Base / full income per sec | Issues | Repair per worker / max |
+|---|---|---:|---|---:|
+| Robotics Factory | Roboticist 40×2; Automation Engineer 42×2; Mechanic 22×1; Factory Worker 16×2; Technician 25×1 | 243 / 364.5 | Robotics equipment, power cell | 10,000 / 80,000 |
+| AI Research Center | AI Specialist 50×3; Programmer 35×2; Researcher 32×2; Technician 25×1 | 309 / 463.5 | Server, cooling system | 14,000 / 112,000 |
+| Observatory | Astronomer 40×3; Physicist 38×2; Scientist 25×1; Technician 25×1 | 246 / 369 | Telescope, power cell | 18,000 / 126,000 |
+| Bioengineering Institute | Bioengineer 45×3; Geneticist 42×2; Scientist 35×2; Researcher 32×1; Pharmacist 30×1 | 351 / 526.5 | Biolab equipment, ventilation | 24,000 / 216,000 |
+| Aerospace Center | Aerospace Engineer 48×3; Pilot 35×2; Physicist 38×1; Mechanic 24×1; Energy Engineer 35×1; Technician 25×1 | 336 / 504 | Hangar equipment, power cell | 32,000 / 288,000 |
+| Spaceport | Astronaut 50×3; Pilot 38×2; Aerospace Engineer 48×2; Security Guard 20×1; Technician 28×1; Scientist 35×1 | 405 / 607.5 | Launch systems, power cell | 40,000 / 400,000 |
+
+### Building validation and economy baseline
+
+| Stage | Slots | Base coins/sec | Full occupancy coins/sec |
+|---|---:|---:|---:|
+| 1 — Town Foundation | 24 | 102 | 153 |
+| 2 — Community Development | 29 | 188 | 282 |
+| 3 — Urban Expansion | 40 | 466 | 699 |
+| 4 — Modern Civilization | 49 | 1034 | 1551 |
+| 5 — Futuristic Civilization | 51 | 1890 | 2835 |
+| Total | 193 | 3,680 | 5,520 |
+
+Arithmetic checks: 30 buildings, 193 slots, all 60 roster professions appear in at least one exact job slot, no unknown profession, no building has more than 10 workers, every slot has an explicit rate, maximum base rate 50/s. One fully staffed copy of each, no housing bonuses or breakdowns, earns 19,872,000 coins per online hour or 139,104,000 coins over 10 offline hours at 70%. These are theoretical figures, NOT gameplay test results; potential inflation is substantial. Future balance values must be centralized in data/config rather than hardcoded, including prices, durations, capacities, unlock thresholds, rates, repairs, discounts and income multipliers. Test early/mid/late progression before treating them as final.
+
 ## 8. Decorations, expansion and unresolved progression
 
 20+ decorative assets required; only preliminary happiness examples exist: Flower bed +1, Street lamp +1, Bench +1, Small tree +2, Sakura +3, Statue +3, Fountain +4, Playground +5, Community garden +6, Grand monument +8. Values/prices/footprints need balancing against capacity and 20% discount. Prior proposed expansion pricing 150,000 first, +35% each purchase is stale relative to the revised 50,000 starting balance; revisit affordability. Road price similarly TBD. Suggested repair issue types: plumbing, fuse, equipment, roof, ventilation, network, futuristic system/power cell; icons and applicable buildings TBD.
@@ -228,7 +290,7 @@ Totals: 24 employment slots, 102 coins/sec base, 153 coins/sec fully staffed wit
 | Gene recipes | Draft; two pair collisions; validate and obtain approval |
 | Housing | Approved 10 footprints/capacities, Lv.1–8 and resale rules; seven later-tier designs now specified; final artwork pending |
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
-| 30 functional buildings | Stage 1 (6/30) approved with exact rates and issues; stages 2–5 pending |
+| 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
 | 20+ decorations | Pending full roster, prices, happiness |
 | Creature collection and Gallery | Pending design |
 | Tutorial, balancing, implementation | Pending |
@@ -236,14 +298,12 @@ Totals: 24 employment slots, 102 coins/sec base, 153 coins/sec fully staffed wit
 
 Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 or revised clone character designs, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
-### Immediate next milestone: functional building database
-1. Stage 1 approved; next finalize six Stage 2 Community Development buildings. Resolve whether Sawmill/Excavation Site are future replacements or examples; Construction Office now unlocks roads.
-2. Confirm per-building footprint, material, entrance edge, required gene, population, price, build time, specific job counts and **coins/sec per slot**, repairs and special unlocks; no building above 10 workers. Verify every profession has at least one compatible workplace.
-3. Complete all 30; verify startup has enough housing, jobs, capacity and coins; test progression before finalizing. Decide duplicates milestone and unique exceptions.
-4. Correct gene pair collisions and reconcile profession count; verify all genes reachable; then approve recipes.
-5. Complete decorations, creatures, Gallery, tutorial; simulate economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize prices.
-6. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI, Android performance and release testing.
-7. Update this handoff and commit at each completed milestone.
+### Immediate next milestone: gene recipe validation
+1. Correct the two gene pair collisions and reconcile 60 total versus 60 discoverable; verify unordered pair uniqueness and reachability from Mayor/Secretary; obtain approval.
+2. Complete 20+ decorations, creatures, Gallery and tutorial; verify startup has enough housing, jobs, capacity and coins.
+3. Simulate early/mid/late economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize numerical balance in centralized configuration.
+4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI, Android performance and release testing.
+5. Update this handoff and commit at each completed milestone.
 
 ## 10. Milestone log (append chronological entries)
 
@@ -251,3 +311,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Gameplay design consolidation:** capture the approved profession roster/categories, Mayor+Secretary, time-only clones, initial roads, 50,000 starting coins, workplace-specific income, duplicate restriction, 10 residential designs, upgrade/resale rules, 70%/10h offline income, maintenance and capacity-scaled happiness. Preserve provisional building and recipe tables and unresolved decisions. New file docs/PROJECT_HANDOFF.md only; prior files unchanged. No code or artwork created, no playtest performed. Next: finalize 30 functional buildings and exact income rates, starting with six foundation buildings.
 
 - **2026-12-18 — Stage 1 Town Foundation approved:** six functional buildings, 24 exact job slots, per-slot rates, applicable maintenance issues/repair fees, Construction Office road unlock and unique Town Hall. Arithmetic totals checked (102/s base, 153/s fully staffed; no housing bonus). No gameplay code, PNGs, or other files changed. Next: Stage 2 Community Development buildings 07–12; full economy simulation pending.
+
+- **2026-12-18 — All five functional-building stages design-approved:** owner approved Stage 2 and delegated Stage 3–5 completion. Added all remaining 24 buildings' rates, issues, fees and duplicate unlock decision to this document. Programmatic arithmetic/coverage checks: 30 buildings, 193 exact slots, 60/60 roster jobs employed somewhere, maximum 10 workers/building, max base 50/s, 3,680/s base and 5,520/s at full staffing. No artwork or gameplay implementation changed; no gameplay tests yet. All numerical values are adjustable after simulation. Next milestone: gene recipes (two conflicts and discoverable count).
