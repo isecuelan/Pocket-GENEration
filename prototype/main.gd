@@ -83,6 +83,21 @@ func _icon_texture(kind:String)->ImageTexture:
  var im=Image.new();im.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#bfe6d4' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'>"+paths[kind]+"</svg>")
  return ImageTexture.create_from_image(im)
 
+# Direct map-overlay buttons: no parent panel, fill, border, or button background.
+func _shortcut(t:String,kind:String,x:float)->Button:
+ var b=Button.new();b.text=t;b.icon=_icon_texture(kind);b.tooltip_text=t
+ b.flat=true;b.custom_minimum_size=Vector2(0,44)
+ b.add_theme_font_size_override("font_size",16)
+ b.add_theme_color_override("font_color",Color("e9f4eb"))
+ b.add_theme_color_override("font_hover_color",Color("ffffff"))
+ b.add_theme_color_override("font_pressed_color",Color("83e1eb"))
+ for state in ["normal","hover","pressed","hover_pressed","disabled","focus"]:
+  var empty=StyleBoxEmpty.new();empty.content_margin_left=4;empty.content_margin_right=4
+  b.add_theme_stylebox_override(state,empty)
+ b.pressed.connect(func():_open_quick(t));add_child(b)
+ b.position=Vector2(x,124);b.size=b.get_combined_minimum_size()
+ return b
+
 func _ui():
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  header=PanelContainer.new();header.position=Vector2(8,8);header.size=Vector2(524,106)
@@ -95,10 +110,9 @@ func _ui():
  var row2=HBoxContainer.new();row2.custom_minimum_size.y=36;hv.add_child(row2)
  happiness_label=_label(row2,"",17,Color("bde5a2"));happiness_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  tiles_button=_button(row2,"",_open_expansion);tiles_button.custom_minimum_size=Vector2(175,36)
- var quick=HBoxContainer.new();quick.position=Vector2(12,124);quick.add_theme_constant_override("separation",8);add_child(quick)
- shop_button=_button(quick,"Shop",func():_open_quick("Shop"));shop_button.icon=_icon_texture("shop")
- daily_button=_button(quick,"Daily rewards",func():_open_quick("Daily rewards"));daily_button.icon=_icon_texture("daily")
- gallery_button=_button(quick,"Gallery",func():_open_quick("Gallery"));gallery_button.icon=_icon_texture("gallery")
+ shop_button=_shortcut("Shop","shop",12)
+ daily_button=_shortcut("Daily rewards","daily",shop_button.position.x+shop_button.size.x+12)
+ gallery_button=_shortcut("Gallery","gallery",daily_button.position.x+daily_button.size.x+12)
  var controls=HBoxContainer.new();controls.position=Vector2(420,184);add_child(controls)
  _button(controls,"−",func():_zoom_at(0.85,Vector2(270,450)))
  _button(controls,"+",func():_zoom_at(1.18,Vector2(270,450)))

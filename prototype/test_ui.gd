@@ -16,6 +16,14 @@ func run():
  check(ui.shards_label.text=="Shards  0" and ui.professions_label.text=="Professions  2/60" and ui.coins_label.text.begins_with("Coins  50,"),"first header row order and values")
  check(ui.happiness_label.text=="Happiness  0/12" and ui.tiles_button.text=="Tiles  9/30","second header row values")
  check(ui.shop_button.icon!=null and ui.daily_button.icon!=null and ui.gallery_button.icon!=null,"three upper-left icons")
+ var shortcuts=[ui.shop_button,ui.daily_button,ui.gallery_button]
+ var flat=true
+ for b in shortcuts:
+  flat=flat and b.flat and b.get_parent()==ui
+  for state in ["normal","hover","pressed","hover_pressed","disabled","focus"]:
+   flat=flat and b.get_theme_stylebox(state) is StyleBoxEmpty
+ check(flat,"shortcuts have no container, background or border in any state")
+ check(ui.shop_button.position.x==12 and ui.shop_button.position.y==ui.daily_button.position.y and ui.daily_button.position.y==ui.gallery_button.position.y and ui.shop_button.position.x+ui.shop_button.size.x<ui.daily_button.position.x and ui.daily_button.position.x+ui.daily_button.size.x<ui.gallery_button.position.x and ui.gallery_button.position.x+ui.gallery_button.size.x<=540,"shortcuts form a single left-aligned horizontal row")
  ui._map_click(ui.center(Vector2i(0,2)))
  check(ui.sheet.visible and ui.sheet_kind=="build" and ui.target_tile==Vector2i(0,2),"empty tile opens construction menu")
  var grid=ui.sheet_content.get_child(0)
