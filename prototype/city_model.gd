@@ -35,6 +35,14 @@ var buildings:Array[Dictionary] = []
 var clones:Array[Dictionary] = []
 var known:Dictionary = {"Mayor":true,"Secretary":true}
 var recipes:Dictionary = {}
+var profession_records:Dictionary={}
+var creature_catalog:Dictionary={}
+var exchange_catalog:Dictionary={}
+var creature_discovered:Dictionary={}
+var creature_inventory:Dictionary={}
+var card_claims:Dictionary={}
+var exchange_history:Dictionary={}
+var exchange_transactions:Dictionary={}
 var profession_categories:Dictionary={}
 var name_rng=RandomNumberGenerator.new()
 var name_edit_unlocked=false
@@ -47,8 +55,14 @@ func _init():
  name_rng.randomize()
  profession_categories=JSON.parse_string(FileAccess.get_file_as_string("res://data/profession_categories.json"))
  var rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/recipes.json"))
+ profession_records["PG001"]={"id":"PG001","job":"Mayor","a":"","b":""}
+ profession_records["PG002"]={"id":"PG002","job":"Secretary","a":"","b":""}
  for r in rows:
   recipes[pair_key(r.a,r.b)] = r.job
+  profession_records[r.id]=r
+ var collection=JSON.parse_string(FileAccess.get_file_as_string("res://data/collection.json"))
+ for card in collection.creatures:creature_catalog[card.id]=card
+ for exchange in collection.exchanges:exchange_catalog[exchange.id]=exchange
  for x in range(8): roads[Vector2i(x,3)] = true
  for y in range(8): roads[Vector2i(3,y)] = true
  roads[Vector2i(2,2)] = true
@@ -489,6 +503,57 @@ func clone_seconds()->float:
 func blank_error()->String:
  if ready_count<=0:return "Wait for a ready blank clone."
  if clones.size()>=housing() or free_home()<0:return "Build another residence first."
+ return ""
+
+func profession_stats(job:String)->Dictionary:
+ var count=0;var employed=0;var shuttle=0
+ for clone in clones:
+  if clone.job!=job:continue
+  count+=1
+  if clone.building>=0:employed+=1
+  if not is_residence(clone.get("home",-1)):shuttle+=1
+ return {"count":count,"employed":employed,"unemployed":count-employed,"shuttle":shuttle}
+
+func profession_workplaces(job:String)->Array:
+ var result:Array=[]
+ for kind in SPECS:
+  if SPECS[kind].slots.has(job):
+   var req=SPECS[kind].slots[job]
+   result.append({"name":kind,"count":req[0],"rate":req[1]})
+ return result
+
+func card_quantity(id:String)->int:
+ return int(creature_inventory.get(id,0))
+
+func collection_total()->int:
+ var total=0
+ for n in creature_inventory.values():total+=int(n)
+ return total
+
+func grant_card(id:String,claim_id:String,quantity:int=1)->String:
+ # Shared in-memory grant API for future validated acquisition sources.
+ if not creature_catalog.has(id) or claim_id.strip_edges()=="" or quantity<=0:return "Invalid card grant."
+ if card_claims.has(claim_id):return "Reward already claimed."
+ card_claims[claim_id]=true
+ if not creature_discovered.has(id):creature_discovered[id]=Time.get_date_string_from_system()
+ creature_inventory[id]=card_quantity(id)+quantity
+ return ""
+
+func exchange_error(id:String)->String:
+ if not exchange_catalog.has(id):return "Unknown set."
+ for card in exchange_catalog[id].requires:
+  if card_quantity(card)<int(exchange_catalog[id].requires[card]):return "Not enough card copies."
+ return ""
+
+func redeem_exchange(id:String,transaction_id:String="")->String:
+ if transaction_id!="" and exchange_transactions.has(transaction_id):return "Exchange already redeemed."
+ var err=exchange_error(id)
+ if err!="":return err
+ var exchange=exchange_catalog[id]
+ for card in exchange.requires:creature_inventory[card]=card_quantity(card)-int(exchange.requires[card])
+ coins+=int(exchange.reward)
+ exchange_history[id]=int(exchange_history.get(id,0))+1
+ if transaction_id!="":exchange_transactions[transaction_id]=true
  return ""
 
 func splice_available(job:String,partner:String="")->bool:

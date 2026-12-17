@@ -101,6 +101,25 @@ var tenant_icon:ImageTexture
 var house_upgrade_button:Button
 var house_remove_button:Button
 var house_confirm_remove:Button
+var gallery_tabs:Dictionary={}
+var gallery_cards:Dictionary={}
+var gallery_exchange_buttons:Dictionary={}
+var gallery_body:VBoxContainer
+var gallery_grid:GridContainer
+var gallery_search:LineEdit
+var gallery_progress:Label
+var gallery_status:OptionButton
+var gallery_category:OptionButton
+var gallery_rarity:OptionButton
+var gallery_sort:OptionButton
+var gallery_confirm:Button
+var gallery_back:Button
+var gallery_view="Professions"
+var gallery_seen:Dictionary={}
+var gallery_debug_serial=0
+var gallery_exchange_serial=0
+var gallery_exchange_token=""
+var creature_icon:ImageTexture
 var gene_a:PanelContainer
 var gene_b:PanelContainer
 var lab_pickers:Array[Dictionary]=[]
@@ -150,6 +169,7 @@ func _ready():
     var hide=(bit==1 and u>0.0) or (bit==4 and u<0.0) or (bit==2 and v>0.0) or (bit==8 and v<0.0)
     if hide:im.set_pixel(x,y,ground.get_pixel(x,y))
   textures[bit]=ImageTexture.create_from_image(im)
+ creature_icon=_filled_icon("<ellipse cx='5' cy='8' rx='3' ry='4'/><ellipse cx='10' cy='5' rx='3' ry='4'/><ellipse cx='15' cy='5' rx='3' ry='4'/><ellipse cx='20' cy='8' rx='3' ry='4'/><path d='M4 19c0-6 5-9 8-9s8 3 8 9c0 5-5 2-8 2s-8 3-8-2z'/>")
  tenant_icon=_filled_icon("<circle cx='12' cy='6' r='4'/><path d='M4 23v-5a8 8 0 0 1 16 0v5z'/>")
  locked_icon=_filled_icon("<path d='M2 22V10l7-4v5l7-4v5h3V3h3v19z'/>")
  locked_road_icon=_filled_icon("<path d='M12 3l12 9-12 9L0 12z'/>")
@@ -261,6 +281,7 @@ func _ui():
  _create_vacancy_panel()
 
 func _clear_sheet(kind:String,title:String):
+ gallery_exchange_token=""
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_repro_gene=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null;lab_repro_action=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
@@ -284,6 +305,7 @@ func _clear_sheet(kind:String,title:String):
  sheet.show()
 
 func _close_sheet():
+ gallery_exchange_token=""
  _close_shuttle_tray();_close_vacancy();_close_tenant_detail();chosen_tenant=-1;transfer_clone=-1
  if Model.SPECS.has(mode) or mode in TERRAIN_OPTIONS:toast.text="Tap an empty tile to build."
  lab_selected_slot=-1;sheet.hide();sheet_kind="";mode="Inspect";selected=-1;target_tile=NO_TILE;move_source=NO_TILE;blueprint_selected=false;_hide_placement_actions();queue_redraw()
@@ -894,20 +916,208 @@ func _open_expansion():
 
 func _open_quick(kind:String):
  selected=-1;target_tile=NO_TILE;move_source=NO_TILE;mode="Inspect"
+ if kind=="Gallery":_open_gallery();return
  _clear_sheet("quick",kind)
- if kind=="Gallery":
-  _label(sheet_content,"Professions  •  %d/60"%city.known.size(),19)
-  for job in city.known:_label(sheet_content,job,17)
-  _label(sheet_content,"Creature collection and exchanges pending.",15,Color("a9c9b8"))
- elif kind=="Shop":
+ if kind=="Shop":
   _label(sheet_content,"Gene Shard purchasing and card packs are not implemented yet.",17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  else:_label(sheet_content,"Daily reward system is not implemented yet.",17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+func _gallery_filter(parent:Node,items:Array)->OptionButton:
+ var option=OptionButton.new();option.fit_to_longest_item=false;option.clip_text=true
+ option.size_flags_horizontal=Control.SIZE_EXPAND_FILL;option.custom_minimum_size.y=40
+ option.add_theme_font_size_override("font_size",14)
+ for item in items:option.add_item(item)
+ option.item_selected.connect(func(_i:int):_gallery_render())
+ parent.add_child(option);return option
+
+func _gallery_value(option:OptionButton)->String:
+ return option.get_item_text(option.selected) if is_instance_valid(option) and option.selected>=0 else ""
+
+func _open_gallery():
+ gallery_view="Professions";_gallery_layout()
+
+func _gallery_layout():
+ _clear_sheet("gallery","Gallery")
+ sheet.position=Vector2(8,140);sheet.size=Vector2(524,744);sheet.set_deferred("size",Vector2(524,744))
+ sheet_scroll.custom_minimum_size=Vector2(490,670)
+ gallery_tabs.clear();gallery_cards.clear();gallery_exchange_buttons.clear()
+ gallery_exchange_token="";gallery_confirm=null;gallery_back=null;gallery_status=null;gallery_category=null;gallery_rarity=null;gallery_sort=null;gallery_search=null
+ var tabs=HBoxContainer.new();sheet_content.add_child(tabs)
+ for name in ["Professions","Creatures","Exchanges"]:
+  var tab=_button(tabs,name,func():_gallery_switch(name))
+  tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tab.toggle_mode=true;tab.set_pressed_no_signal(name==gallery_view)
+  gallery_tabs[name]=tab
+ gallery_progress=_label(sheet_content,"",18,Color("bde5a2"))
+ if gallery_view!="Exchanges":
+  gallery_search=LineEdit.new();gallery_search.placeholder_text="Search discovered names";gallery_search.custom_minimum_size.y=40
+  gallery_search.text_changed.connect(func(_query:String):_gallery_render());sheet_content.add_child(gallery_search)
+  var filters=HBoxContainer.new();sheet_content.add_child(filters)
+  var states=["All","Discovered","Undiscovered"]
+  if gallery_view=="Creatures":states.append("Owned")
+  gallery_status=_gallery_filter(filters,states)
+  if gallery_view=="Professions":gallery_category=_gallery_filter(filters,["All categories"]+city.splice_categories())
+  else:
+   gallery_category=_gallery_filter(filters,["All habitats","Garden","Neighborhood","Wetland","Technological"])
+   var row=HBoxContainer.new();sheet_content.add_child(row)
+   gallery_rarity=_gallery_filter(row,["All rarities","Common","Uncommon","Rare","Legendary"])
+   gallery_sort=_gallery_filter(row,["ID","Rarity","Quantity"])
+   var entries=HBoxContainer.new();sheet_content.add_child(entries)
+   var survey=_button(entries,"Wildlife surveys",func():_gallery_unavailable("Wildlife surveys require completed Farm and habitat decorations. Survey gameplay is not implemented yet."))
+   var packs=_button(entries,"Mystery packs",func():_gallery_unavailable("Pack prices, odds and premium currency are not finalized."))
+   survey.size_flags_horizontal=Control.SIZE_EXPAND_FILL;packs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ gallery_body=VBoxContainer.new();gallery_body.add_theme_constant_override("separation",6);sheet_content.add_child(gallery_body)
+ _gallery_render()
+
+func _gallery_switch(name:String):
+ gallery_view=name;_gallery_layout()
+
+func _gallery_clear_body():
+ for node in gallery_body.get_children():gallery_body.remove_child(node);node.queue_free()
+ gallery_cards.clear();gallery_exchange_buttons.clear();gallery_confirm=null;gallery_back=null;gallery_exchange_token=""
+
+func _gallery_status_matches(discovered:bool,owned:int=0)->bool:
+ var value=_gallery_value(gallery_status)
+ return (value!="Discovered" or discovered) and (value!="Undiscovered" or not discovered) and (value!="Owned" or owned>0)
+
+func _gallery_rarity_color(rarity:String)->Color:
+ return Color({"Common":"b9c5b8","Uncommon":"bde5a2","Rare":"8bd1ff","Legendary":"ffd779"}.get(rarity,"b9c5b8"))
+
+func _gallery_tile(id:String,caption:String,discovered:bool,color:Color,callback:Callable):
+ var tile=_button(gallery_grid,caption,callback)
+ tile.custom_minimum_size=Vector2(146,105);tile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ tile.icon=tenant_icon if gallery_view=="Professions" else creature_icon
+ tile.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;tile.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+ tile.add_theme_constant_override("icon_max_width",36);tile.add_theme_font_size_override("font_size",13)
+ tile.clip_text=true;tile.modulate=color if discovered else Color("788681");tile.tooltip_text=caption
+ gallery_cards[id]=tile
+
+func _gallery_render():
+ if sheet_kind!="gallery" or not is_instance_valid(gallery_body):return
+ _gallery_clear_body()
+ if gallery_view=="Exchanges":_gallery_exchanges();return
+ gallery_grid=GridContainer.new();gallery_grid.columns=3;gallery_grid.add_theme_constant_override("h_separation",6);gallery_grid.add_theme_constant_override("v_separation",6);gallery_body.add_child(gallery_grid)
+ var query=gallery_search.text.strip_edges().to_lower()
+ var category=_gallery_value(gallery_category)
+ if gallery_view=="Professions":
+  gallery_progress.text="Professions  %d/%d"%[city.known.size(),city.profession_records.size()]
+  var ids=city.profession_records.keys();ids.sort()
+  for id in ids:
+   var data=city.profession_records[id];var known=city.known.has(data.job);var kind=city.profession_category(data.job)
+   if not _gallery_status_matches(known) or (category!="All categories" and kind!=category):continue
+   if query!="" and (not known or not data.job.to_lower().contains(query)):continue
+   var text="%s\n%s ×%d"%[data.job,kind,city.profession_stats(data.job).count] if known else "???\n"+kind
+   _gallery_tile(id,text,known,Color.WHITE,func():_gallery_profession_detail(id))
+ else:
+  gallery_progress.text="Creatures  %d/%d  •  Copies %d"%[city.creature_discovered.size(),city.creature_catalog.size(),city.collection_total()]
+  var ids=city.creature_catalog.keys();ids.sort()
+  var sort=_gallery_value(gallery_sort)
+  if sort=="Quantity":ids.sort_custom(func(a,b):return city.card_quantity(a)>city.card_quantity(b) if city.card_quantity(a)!=city.card_quantity(b) else a<b)
+  if sort=="Rarity":
+   var rarities=["Common","Uncommon","Rare","Legendary"]
+   ids.sort_custom(func(a,b):return rarities.find(city.creature_catalog[a].rarity)>rarities.find(city.creature_catalog[b].rarity) if city.creature_catalog[a].rarity!=city.creature_catalog[b].rarity else a<b)
+  for id in ids:
+   var data=city.creature_catalog[id];var known=city.creature_discovered.has(id);var qty=city.card_quantity(id)
+   if not _gallery_status_matches(known,qty) or (category!="All habitats" and data.habitat!=category):continue
+   if _gallery_value(gallery_rarity)!="All rarities" and _gallery_value(gallery_rarity)!=data.rarity:continue
+   if query!="" and (not known or not data.name.to_lower().contains(query)):continue
+   var text="%s%s\n%s · ×%d"%[data.name," • NEW" if not gallery_seen.has(id) else "",data.rarity,qty] if known else "???\n"+data.habitat
+   _gallery_tile(id,text,known,_gallery_rarity_color(data.rarity),func():_gallery_creature_detail(id))
+ if gallery_cards.is_empty():_label(gallery_body,"No matching entries.",15)
+
+func _gallery_detail_heading(title:String):
+ _gallery_clear_body();_label(gallery_body,title,22,Color("bde5a2"))
+
+func _gallery_detail_text(value:String):
+ var label=_label(gallery_body,value,16);label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+func _gallery_detail_back():
+ gallery_back=_button(gallery_body,"Back to collection",_gallery_render)
+
+func _gallery_profession_detail(id:String):
+ if not city.profession_records.has(id):return
+ var data=city.profession_records[id];var known=city.known.has(data.job)
+ _gallery_detail_heading(data.job if known else "Undiscovered profession")
+ _gallery_detail_text(id+" · "+city.profession_category(data.job))
+ if known:
+  var stats=city.profession_stats(data.job)
+  _gallery_detail_text("Recipe: "+("Starter gene" if data.a=="" else data.a+" + "+data.b))
+  _gallery_detail_text("Clones: %d · Employed: %d · Unemployed: %d"%[stats.count,stats.employed,stats.unemployed])
+  _gallery_detail_text("Compatible workplaces (prototype):")
+  var jobs=city.profession_workplaces(data.job)
+  if jobs.is_empty():_gallery_detail_text("No playable workplace yet.")
+  for job in jobs:_gallery_detail_text("%s · %d slot(s) · %s coins/s"%[job.name,job.count,job.rate])
+  _button(gallery_body,"Go to Genesis Lab",func():
+   for i in range(city.buildings.size()):
+    if city.buildings[i].kind=="Genesis Lab":_open_lab(i);return
+  )
+ else:_gallery_detail_text("Discover this profession through splicing.")
+ _gallery_detail_back()
+
+func _gallery_creature_detail(id:String):
+ if not city.creature_catalog.has(id):return
+ var data=city.creature_catalog[id];var known=city.creature_discovered.has(id)
+ _gallery_detail_heading(data.name if known else "Undiscovered creature")
+ _gallery_detail_text(id+" · "+data.habitat+" · "+data.rarity)
+ _gallery_detail_text("Habitat clue: "+data.clue+" · Population "+str(int(data.population)))
+ _gallery_detail_text("Proposed survey: "+_lab_time(data.seconds))
+ if known:
+  gallery_seen[id]=true
+  _gallery_detail_text(data.lore)
+  _gallery_detail_text("Discovered: "+str(city.creature_discovered[id])+" · Copies: "+str(city.card_quantity(id)))
+  var sets:Array=[]
+  for eid in city.exchange_catalog:
+   if city.exchange_catalog[eid].requires.has(id):sets.append(city.exchange_catalog[eid].name)
+  _gallery_detail_text("Exchange sets: "+", ".join(sets))
+ _gallery_detail_back()
+
+func _gallery_unavailable(message:String):
+ _gallery_detail_heading("Collection activities");_gallery_detail_text(message);_gallery_detail_back()
+
+func _gallery_exchanges():
+ gallery_progress.text="Exchanges  •  Trial rewards"
+ var ids=city.exchange_catalog.keys();ids.sort()
+ ids.sort_custom(func(a,b):return city.exchange_error(a)=="" if (city.exchange_error(a)=="")!=(city.exchange_error(b)=="") else a<b)
+ for id in ids:
+  var data=city.exchange_catalog[id];var ready=city.exchange_error(id)==""
+  var tile=VBoxContainer.new();gallery_body.add_child(tile)
+  _label(tile,data.name+"  ·  "+("Ready" if ready else "Incomplete"),17,Color("bde5a2") if ready else Color("a0aba4"))
+  for card in data.requires:
+   var card_name=city.creature_catalog[card].name if city.creature_discovered.has(card) else card+" ???"
+   _label(tile,"%s  %d/%d"%[card_name,city.card_quantity(card),data.requires[card]],14)
+  var btn=_button(tile,"Exchange for "+_format(int(data.reward))+" coins",func():_gallery_exchange_confirm(id))
+  btn.disabled=not ready;gallery_exchange_buttons[id]=btn
+  if city.exchange_history.has(id):_label(tile,"Redeemed ×"+str(city.exchange_history[id]),13,Color("b0cec0"))
+  gallery_body.add_child(HSeparator.new())
+
+func _gallery_exchange_confirm(id:String):
+ if city.exchange_error(id)!="":return
+ var data=city.exchange_catalog[id]
+ _gallery_detail_heading("Confirm "+data.name)
+ for card in data.requires:
+  _gallery_detail_text("%s: spend %d · remaining %d"%[city.creature_catalog[card].name,data.requires[card],city.card_quantity(card)-int(data.requires[card])])
+ _gallery_detail_text("Reward: "+_format(int(data.reward))+" coins")
+ gallery_exchange_serial+=1
+ var token="gallery-%d"%gallery_exchange_serial
+ gallery_exchange_token=token
+ gallery_confirm=_button(gallery_body,"Confirm exchange",func():
+  if sheet_kind!="gallery" or gallery_exchange_token!=token:return
+  gallery_exchange_token=""
+  var err=city.redeem_exchange(id,token)
+  _gallery_render();_say("Exchange complete." if err=="" else err)
+ )
+ _gallery_detail_back()
 
 func _open_test():
  _clear_sheet("test","Prototype controls")
  _button(sheet_content,"Toggle 1× / 10× speed",func():speed=10.0 if speed==1.0 else 1.0;_say("Simulation speed: %d×"%int(speed)))
- _button(sheet_content,"Reset test city",func():city=Model.new();speed=1.0;_close_sheet();_say("City reset."))
+ _button(sheet_content,"Reset test city",func():city=Model.new();gallery_seen.clear();speed=1.0;_close_sheet();_say("City reset."))
  _button(sheet_content,"Reset map view",func():zoom=0.49;origin=Vector2(270,305);_close_sheet())
+ _button(sheet_content,"Test only: grant sample creature cards",func():
+  gallery_debug_serial+=1
+  city.grant_card("C001","debug-%d-a"%gallery_debug_serial,2)
+  city.grant_card("C002","debug-%d-b"%gallery_debug_serial,2)
+  _say("Test cards granted. Not a gameplay acquisition source.")
+ )
 
 func _lab_selector(parent:Node)->OptionButton:
  var selector=OptionButton.new()

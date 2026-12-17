@@ -1,0 +1,175 @@
+{
+  "creatures": [
+    {
+      "id": "C001",
+      "name": "Sprigtail",
+      "habitat": "Garden",
+      "rarity": "Common",
+      "population": 6,
+      "clue": "Small Tree ×1",
+      "seconds": 300,
+      "lore": "Tiny squirrel-like creature with a leaf-shaped tail"
+    },
+    {
+      "id": "C002",
+      "name": "Petalwing",
+      "habitat": "Garden",
+      "rarity": "Common",
+      "population": 8,
+      "clue": "Flower Bed ×2",
+      "seconds": 300,
+      "lore": "Round moth with petal-shaped wings"
+    },
+    {
+      "id": "C003",
+      "name": "Pebblepup",
+      "habitat": "Neighborhood",
+      "rarity": "Common",
+      "population": 10,
+      "clue": "Park Bench ×1",
+      "seconds": 600,
+      "lore": "Short-legged stone-coated pup"
+    },
+    {
+      "id": "C004",
+      "name": "Lantern Finch",
+      "habitat": "Neighborhood",
+      "rarity": "Common",
+      "population": 12,
+      "clue": "Street Lamp ×2",
+      "seconds": 600,
+      "lore": "Small bird with a softly glowing throat"
+    },
+    {
+      "id": "C005",
+      "name": "Blossom Hopper",
+      "habitat": "Garden",
+      "rarity": "Uncommon",
+      "population": 16,
+      "clue": "Sakura Tree ×1",
+      "seconds": 1200,
+      "lore": "Rabbit-like creature with petal ears"
+    },
+    {
+      "id": "C006",
+      "name": "Aquadot",
+      "habitat": "Wetland",
+      "rarity": "Uncommon",
+      "population": 20,
+      "clue": "Fountain ×1",
+      "seconds": 1800,
+      "lore": "Little translucent amphibian with dotted markings"
+    },
+    {
+      "id": "C007",
+      "name": "Mossback",
+      "habitat": "Garden",
+      "rarity": "Uncommon",
+      "population": 24,
+      "clue": "Community Garden ×1",
+      "seconds": 1800,
+      "lore": "Moss-shell creature with tiny sprouts"
+    },
+    {
+      "id": "C008",
+      "name": "Clockwhisker",
+      "habitat": "Neighborhood",
+      "rarity": "Uncommon",
+      "population": 32,
+      "clue": "Park Clock ×1",
+      "seconds": 2700,
+      "lore": "Curious clockwork cat-like creature"
+    },
+    {
+      "id": "C009",
+      "name": "Mirrorfin",
+      "habitat": "Wetland",
+      "rarity": "Rare",
+      "population": 45,
+      "clue": "Reflecting Pool ×1",
+      "seconds": 3600,
+      "lore": "Silvery fish with reflective fan fins"
+    },
+    {
+      "id": "C010",
+      "name": "Voltglider",
+      "habitat": "Technological",
+      "rarity": "Rare",
+      "population": 70,
+      "clue": "Neon Planter ×1 and Power Station built",
+      "seconds": 5400,
+      "lore": "Tiny gliding creature with luminous patterned membranes"
+    },
+    {
+      "id": "C011",
+      "name": "Prismdrake",
+      "habitat": "Technological",
+      "rarity": "Rare",
+      "population": 110,
+      "clue": "Levitation Fountain ×1",
+      "seconds": 7200,
+      "lore": "Small crystalline dragon-like creature"
+    },
+    {
+      "id": "C012",
+      "name": "Auroracrown",
+      "habitat": "Technological",
+      "rarity": "Legendary",
+      "population": 150,
+      "clue": "Grand Monument ×1 and Observatory built",
+      "seconds": 14400,
+      "lore": "Ethereal crowned creature with flowing aurora-like feathers"
+    }
+  ],
+  "exchanges": [
+    {
+      "id": "E001",
+      "name": "Garden Friends",
+      "requires": {
+        "C001": 2,
+        "C002": 2
+      },
+      "reward": 5000
+    },
+    {
+      "id": "E002",
+      "name": "Neighborhood Watch",
+      "requires": {
+        "C003": 1,
+        "C004": 1,
+        "C008": 1
+      },
+      "reward": 25000
+    },
+    {
+      "id": "E003",
+      "name": "Garden Wonders",
+      "requires": {
+        "C001": 1,
+        "C002": 1,
+        "C005": 1,
+        "C007": 1
+      },
+      "reward": 30000
+    },
+    {
+      "id": "E004",
+      "name": "Waterside Wonders",
+      "requires": {
+        "C006": 2,
+        "C009": 1
+      },
+      "reward": 100000
+    },
+    {
+      "id": "E005",
+      "name": "Future Wildlife",
+      "requires": {
+        "C010": 1,
+        "C011": 1,
+        "C012": 1
+      },
+      "reward": 750000
+    }
+  ]
+}
