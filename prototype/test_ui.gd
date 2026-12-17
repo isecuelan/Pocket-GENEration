@@ -23,7 +23,8 @@ func run():
   for state in ["normal","hover","pressed","hover_pressed","disabled","focus"]:
    flat=flat and b.get_theme_stylebox(state) is StyleBoxEmpty
  check(flat,"shortcuts have no container, background or border in any state")
- check(ui.shop_button.position.x==12 and ui.shop_button.position.y==ui.daily_button.position.y and ui.daily_button.position.y==ui.gallery_button.position.y and ui.shop_button.position.x+ui.shop_button.size.x<ui.daily_button.position.x and ui.daily_button.position.x+ui.daily_button.size.x<ui.gallery_button.position.x and ui.gallery_button.position.x+ui.gallery_button.size.x<=540,"shortcuts form a single left-aligned horizontal row")
+ check(ui.shop_button.position.x==12 and ui.daily_button.position.x==12 and ui.gallery_button.position.x==12 and ui.shop_button.position.y+ui.shop_button.size.y<ui.daily_button.position.y and ui.daily_button.position.y+ui.daily_button.size.y<ui.gallery_button.position.y,"shortcuts form a single left-aligned vertical column")
+ check(not ui.ready_label.get_global_rect().intersects(ui.shop_button.get_global_rect()) and not ui.ready_label.get_global_rect().intersects(ui.daily_button.get_global_rect()) and not ui.ready_label.get_global_rect().intersects(ui.gallery_button.get_global_rect()),"clone status does not overlap vertical shortcuts")
  ui._map_click(ui.center(Vector2i(0,2)))
  check(ui.sheet.visible and ui.sheet_kind=="build" and ui.target_tile==Vector2i(0,2),"empty tile opens construction menu")
  var grid=ui.sheet_content.get_child(0)

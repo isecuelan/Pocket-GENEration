@@ -84,7 +84,7 @@ func _icon_texture(kind:String)->ImageTexture:
  return ImageTexture.create_from_image(im)
 
 # Direct map-overlay buttons: no parent panel, fill, border, or button background.
-func _shortcut(t:String,kind:String,x:float)->Button:
+func _shortcut(t:String,kind:String,y:float)->Button:
  var b=Button.new();b.text=t;b.icon=_icon_texture(kind);b.tooltip_text=t
  b.flat=true;b.custom_minimum_size=Vector2(0,44)
  b.add_theme_font_size_override("font_size",16)
@@ -95,7 +95,7 @@ func _shortcut(t:String,kind:String,x:float)->Button:
   var empty=StyleBoxEmpty.new();empty.content_margin_left=4;empty.content_margin_right=4
   b.add_theme_stylebox_override(state,empty)
  b.pressed.connect(func():_open_quick(t));add_child(b)
- b.position=Vector2(x,124);b.size=b.get_combined_minimum_size()
+ b.position=Vector2(12,y);b.size=b.get_combined_minimum_size()
  return b
 
 func _ui():
@@ -110,13 +110,13 @@ func _ui():
  var row2=HBoxContainer.new();row2.custom_minimum_size.y=36;hv.add_child(row2)
  happiness_label=_label(row2,"",17,Color("bde5a2"));happiness_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  tiles_button=_button(row2,"",_open_expansion);tiles_button.custom_minimum_size=Vector2(175,36)
- shop_button=_shortcut("Shop","shop",12)
- daily_button=_shortcut("Daily rewards","daily",shop_button.position.x+shop_button.size.x+12)
- gallery_button=_shortcut("Gallery","gallery",daily_button.position.x+daily_button.size.x+12)
+ shop_button=_shortcut("Shop","shop",124)
+ daily_button=_shortcut("Daily rewards","daily",shop_button.position.y+shop_button.size.y+6)
+ gallery_button=_shortcut("Gallery","gallery",daily_button.position.y+daily_button.size.y+6)
  var controls=HBoxContainer.new();controls.position=Vector2(420,184);add_child(controls)
  _button(controls,"−",func():_zoom_at(0.85,Vector2(270,450)))
  _button(controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
- var status=HBoxContainer.new();status.position=Vector2(14,184);status.size.x=390;add_child(status)
+ var status=HBoxContainer.new();status.position=Vector2(170,124);status.size.x=350;add_child(status)
  ready_label=_label(status,"",15,Color("afd8c5"))
  sheet=PanelContainer.new();sheet.position=Vector2(8,597);sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
  var layout=VBoxContainer.new();layout.add_theme_constant_override("separation",4);sheet.add_child(layout)
