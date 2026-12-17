@@ -1,9 +1,20 @@
 extends Control
 const Model=preload("res://city_model.gd")
+const SaveStore=preload("res://save_store.gd")
 const BUILD_OPTIONS=["Basic Residence","Construction Office","Farm","General Store","Workshop","Bakery","Grass","Plains","New road"]
 const TERRAIN_OPTIONS=["Grass","Plains","New road"]
 const NO_TILE=Vector2i(-1,-1)
 var city=Model.new()
+var persistence_enabled=true
+var save_directory="user://pocket_generation"
+var saves:SaveStore
+var save_elapsed=0.0
+var suspended=false
+var pause_saved=false
+var pause_timestamp=0.0
+var save_warning=""
+var offline_continue:Button
+var reset_confirm_button:Button
 var textures:Dictionary={}
 var mode="Inspect"
 var face=3
@@ -185,6 +196,7 @@ func _ready():
  locked_icon=_filled_icon("<path d='M2 22V10l7-4v5l7-4v5h3V3h3v19z'/>")
  locked_road_icon=_filled_icon("<path d='M12 3l12 9-12 9L0 12z'/>")
  _ui()
+ if persistence_enabled:_load_saved_city()
  _refresh()
 
 func _style(bg_color:Color,border_color:Color=Color.TRANSPARENT,r:int=8)->StyleBoxFlat:
@@ -563,7 +575,7 @@ func _save_tenant_name():
  if err!="":detail_rename_hint.text=err;detail_rename_hint.show();return
  detail_edit_row.hide()
  if sheet_kind=="residential":_populate_resident_cards()
- _refresh_tenant_detail();_resize_tenant_detail()
+ _refresh_tenant_detail();_resize_tenant_detail();_save_now()
 
 func _rate_text(value:float)->String:
  return str(roundi(value)) if is_equal_approx(value,roundf(value)) else ("%.2f"%value).rstrip("0").rstrip(".")
@@ -1108,7 +1120,7 @@ func _gallery_creature_detail(id:String):
  _gallery_detail_text("Habitat clue: "+data.clue+" · Population "+str(int(data.population)))
  _gallery_detail_text("Survey duration: "+_lab_time(data.seconds))
  if known:
-  gallery_seen[id]=true
+  gallery_seen[id]=true;_save_now()
   _gallery_detail_text(data.lore)
   _gallery_detail_text("Discovered: "+str(city.creature_discovered[id])+" · Copies: "+str(city.card_quantity(id)))
   var sets:Array=[]
@@ -1226,8 +1238,11 @@ func _gallery_exchange_confirm(id:String):
 
 func _open_test():
  _clear_sheet("test","Prototype controls")
+ if save_warning!="":
+  var warning=_label(sheet_content,save_warning,15,Color("f2d18a"));warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  _button(sheet_content,"Toggle 1× / 10× speed",func():speed=10.0 if speed==1.0 else 1.0;_say("Simulation speed: %d×"%int(speed)))
- _button(sheet_content,"Reset test city",func():city=Model.new();gallery_seen.clear();speed=1.0;_close_sheet();_say("City reset."))
+ _button(sheet_content,"Save now",func():_say("City saved." if _save_now() else "Could not save city."))
+ _button(sheet_content,"Reset test city",_open_reset_confirm)
  _button(sheet_content,"Reset map view",func():zoom=0.49;origin=Vector2(270,305);_close_sheet())
  _button(sheet_content,"Test only: grant sample creature cards",func():
   gallery_debug_serial+=1
@@ -1450,8 +1465,90 @@ func _reproduce():
  var r=city.reproduce(_lab_gene(lab_repro_gene))
  _finish_lab_action(r,before)
 
+func _save_meta()->Dictionary:
+ return {"seen":gallery_seen,"exchange_serial":gallery_exchange_serial,"debug_serial":gallery_debug_serial}
+
+func _save_now()->bool:
+ if not persistence_enabled:return true
+ if saves==null or saves.blocked:return false
+ save_elapsed=0.0
+ var ok=saves.write(city,_save_meta(),Time.get_unix_time_from_system())
+ if not ok:save_warning="Save failed. Progress may not be retained."
+ else:save_warning=""
+ return ok
+
+func _load_saved_city():
+ saves=SaveStore.new(save_directory)
+ var result=saves.load_city(Time.get_unix_time_from_system())
+ match result.status:
+  "new":
+   if not _save_now():toast.text=save_warning
+  "loaded","recovered","write_failed":
+   city=result.city;gallery_seen=result.meta.seen
+   gallery_exchange_serial=result.meta.exchange_serial;gallery_debug_serial=result.meta.debug_serial
+   if result.status=="write_failed":
+    save_warning="Save failed; offline rewards not applied. Progress is not being saved."
+    toast.text=save_warning
+   else:
+    save_warning=""
+    if result.status=="recovered" or result.elapsed>=5:_open_offline_summary(result)
+  _:
+   save_warning="Save unavailable or unsupported. Original files preserved; test city will not autosave."
+   toast.text=save_warning
+
+func _open_offline_summary(result:Dictionary):
+ _clear_sheet("offline","Welcome back")
+ info=_label(sheet_content,"Away: "+_lab_time(result.elapsed)+"\nOffline coins: +"+_format(floori(result.earned))+"\nNew ready blanks: "+str(result.blanks)+"\nWildlife survey: "+city.survey_state().capitalize(),18)
+ if result.status=="recovered":_label(sheet_content,"Recovered previous valid save.",15,Color("f2d18a"))
+ offline_continue=_button(sheet_content,"Continue",_close_sheet)
+
+func _open_reset_confirm():
+ _clear_sheet("reset_confirm","Reset test city?")
+ info=_label(sheet_content,"This permanently replaces your saved city. All current progress will be lost.",18)
+ info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ reset_confirm_button=_button(sheet_content,"Confirm reset",_reset_city)
+ _button(sheet_content,"Cancel",_open_test)
+
+func _reset_city():
+ var fresh=Model.new()
+ if persistence_enabled and not saves.reset_files(fresh,{"seen":{},"exchange_serial":0,"debug_serial":0},Time.get_unix_time_from_system()):
+  save_warning="Reset could not be fully saved. Restart to check recovered progress."
+  toast.text=save_warning;return
+ city=fresh;gallery_seen.clear();gallery_exchange_serial=0;gallery_debug_serial=0
+ speed=1.0;save_warning="";_close_sheet();_say("City reset.")
+
+func _notification(what):
+ if not persistence_enabled or not is_node_ready() or saves==null:return
+ if what==NOTIFICATION_WM_CLOSE_REQUEST:
+  if not suspended:_save_now()
+ elif what==NOTIFICATION_APPLICATION_PAUSED:
+  if not suspended:
+   pause_timestamp=Time.get_unix_time_from_system()
+   pause_saved=_save_now()
+   suspended=true
+ elif what==NOTIFICATION_APPLICATION_RESUMED and suspended:
+  suspended=false
+  if saves.blocked:return
+  if pause_saved:
+   _close_sheet();_load_saved_city();_refresh();queue_redraw()
+  else:
+   # Never reload an older snapshot over unsaved in-memory play.
+   var now=Time.get_unix_time_from_system()
+   var candidate=SaveStore.restore(SaveStore.capture(city))
+   if candidate!=null:
+    var elapsed=maxf(0.0,now-maxf(pause_timestamp,saves.watermark))
+    var earned=candidate.advance_offline(elapsed)
+    if saves.write(candidate,_save_meta(),now):
+     var blanks=candidate.ready_count-city.ready_count
+     city=candidate;save_warning="";_close_sheet()
+     if elapsed>=5:_open_offline_summary({"status":"loaded","elapsed":elapsed,"earned":earned,"blanks":blanks})
+    else:save_warning="Save failed. Unsaved city retained; offline rewards not applied.";toast.text=save_warning
+   _refresh();queue_redraw()
+
 func _say(t:String):
- toast.text=t if t!="" else "Done.";_refresh();queue_redraw()
+ _save_now()
+ toast.text=save_warning if save_warning!="" else (t if t!="" else "Done.")
+ _refresh();queue_redraw()
 func _format(n:int)->String:
  var s=str(n);var result=""
  for i in range(s.length()):
@@ -1459,7 +1556,11 @@ func _format(n:int)->String:
   result+=s[i]
  return result
 func _process(delta):
+ if suspended:return
  city.advance(delta*speed);tick+=delta
+ save_elapsed+=delta
+ if persistence_enabled and save_elapsed>=5.0 and not saves.blocked:
+  if not _save_now():toast.text=save_warning
  if tick>=0.2:tick=0;_refresh();queue_redraw()
 func _refresh():
  shards_label.text="Shards  "+_format(gene_shards)
@@ -1589,7 +1690,7 @@ func _map_click(pos:Vector2):
   return
  var i=city.building_at(p)
  if i>=0:
-  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:city.restart_work(i)
+  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:city.restart_work(i);_save_now()
   _open_workplace(i)
  elif city.roads.has(p):_open_road(p)
  else:_open_build(p)

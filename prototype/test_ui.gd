@@ -10,6 +10,7 @@ func _initialize():
 func run():
  root.size=Vector2i(540,960)
  var ui=load("res://main.tscn").instantiate()
+ ui.persistence_enabled=false
  root.add_child(ui)
  await process_frame
  check(ProjectSettings.get_setting("display/window/size/viewport_width")==540 and ProjectSettings.get_setting("display/window/size/viewport_height")==960,"9:16 viewport")

@@ -566,9 +566,34 @@ func _earn_for(seconds:float,factor:float)->float:
  return earned
 
 func advance_offline(elapsed:float)->float:
- # Only currently productive workplaces pay; each stops at its own remaining work time.
- advance_survey(maxf(0.0,elapsed))
- return _earn_for(maxf(0.0,elapsed),OFFLINE_RATE)
+ # Event boundaries rather than frame-by-frame simulation: even years away are cheap.
+ # Unfinished habitats become eligible only after their construction completes.
+ var left=maxf(0.0,elapsed)
+ var earned=0.0
+ while left>0.0:
+  var step=left
+  for b in buildings:
+   if b.remaining>0:step=minf(step,b.remaining)
+  earned+=_earn_for(step,OFFLINE_RATE)
+  advance_survey(step)
+  _advance_construction(step)
+  _advance_blanks(step)
+  left-=step
+ return earned
+
+func _advance_construction(step:float):
+ for b in buildings:
+  if b.remaining>0:
+   b.remaining=maxf(0.0,b.remaining-step)
+   if b.remaining==0 and b.kind=="Construction Office":roads_unlocked=true
+   if b.remaining==0 and b.kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
+
+func _advance_blanks(step:float):
+ while ready_count<3 and step>=remaining:
+  step-=remaining
+  ready_count+=1
+  remaining=0.0 if ready_count==3 else clone_seconds()
+ if ready_count<3:remaining-=step
 
 func clone_seconds()->float:
  var p=clones.size()
@@ -751,16 +776,8 @@ func advance(delta:float)->void:
   var step:float=minf(delta,0.25)
   _earn_for(step,1.0)
   advance_survey(step)
-  for b in buildings:
-   if b.remaining>0:
-    b.remaining=maxf(0.0,b.remaining-step)
-    if b.remaining==0 and b.kind=="Construction Office": roads_unlocked=true
-    if b.remaining==0 and b.kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
-  if ready_count<3:
-   remaining-=step
-   if remaining<=0:
-    ready_count+=1
-    remaining=0 if ready_count==3 else clone_seconds()+remaining
+  _advance_construction(step)
+  _advance_blanks(step)
   delta-=step
 
 func expansion_base_price()->int:
