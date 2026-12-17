@@ -142,6 +142,11 @@ func shuttle_passengers()->Array[int]:
   if clones[j].get("home",-1)==-1:result.append(j)
  return result
 
+func shuttle_occupant(seat:int)->int:
+ for j in shuttle_passengers():
+  if clones[j].get("shuttle_seat",-1)==seat:return j
+ return -1
+
 func transfer_error(j:int,destination:int)->String:
  if j<0 or j>=clones.size():return "Select a tenant."
  var home:int=clones[j].get("home",-1)
@@ -154,12 +159,19 @@ func transfer_error(j:int,destination:int)->String:
  if residents(destination).size()>=SPECS[buildings[destination].kind].beds:return "Residence is full."
  return ""
 
-func transfer_tenant(j:int,destination:int)->String:
+func transfer_tenant(j:int,destination:int,seat:int=-1)->String:
  var err=transfer_error(j,destination)
  if err!="":return err
+ if destination==-1:
+  if seat==-1:
+   for n in range(SHUTTLE_CAPACITY):
+    if shuttle_occupant(n)<0:seat=n;break
+  if seat<0 or seat>=SHUTTLE_CAPACITY or shuttle_occupant(seat)>=0:return "Shuttle seat is unavailable."
+  clones[j].shuttle_seat=seat
+  # Boarding the shuttle releases the job slot; passengers cannot earn or be assigned.
+  clones[j].building=-1
+ else:clones[j].erase("shuttle_seat")
  clones[j].home=destination
- # Boarding the shuttle releases the job slot; passengers cannot earn or be assigned.
- if destination==-1:clones[j].building=-1
  return ""
 
 func removal_error(i:int)->String:

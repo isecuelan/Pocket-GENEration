@@ -47,8 +47,17 @@ var tenant_grid:GridContainer
 var tenant_cards:Array[Button]=[]
 var resident_note:Label
 var shuttle_button:Button
-var transfer_buttons:Dictionary={}
 var transfer_clone=-1
+var chosen_tenant=-1
+var house_move_button:Button
+var house_shuttle_button:Button
+var shuttle_tray:PanelContainer
+var shuttle_tray_title:Label
+var shuttle_slots:HBoxContainer
+var shuttle_seats:Array[Button]=[]
+var shuttle_close_button:Button
+var shuttle_tween:Tween
+const SHUTTLE_REST=Vector2(180,120)
 var tenant_icon:ImageTexture
 var house_upgrade_button:Button
 var house_remove_button:Button
@@ -183,11 +192,13 @@ func _ui():
  speed_label=_button(self,"Test",_open_test);speed_label.position=Vector2(464,907);speed_label.size=Vector2(64,42)
  rotate_button=_action("Rotate","<path d='M20 9a8 8 0 1 0 1 6M20 3v6h-6'/>",_rotate_blueprint)
  confirmation=_action("Confirm build","<path d='M4 12l5 5L20 6'/>",_confirm_build)
- cancel_button=_action("Cancel build","<path d='M6 6l12 12M18 6L6 18'/>",_close_sheet)
+ cancel_button=_action("Cancel build","<path d='M6 6l12 12M18 6L6 18'/>",_cancel_active_action)
+ _create_shuttle_tray()
 
 func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null
- resident_note=null;tenant_grid=null;tenant_cards.clear();transfer_buttons.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
+ resident_note=null;tenant_grid=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
+ house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray()
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
@@ -203,6 +214,7 @@ func _clear_sheet(kind:String,title:String):
  sheet.show()
 
 func _close_sheet():
+ _close_shuttle_tray();chosen_tenant=-1;transfer_clone=-1
  if Model.SPECS.has(mode) or mode in TERRAIN_OPTIONS:toast.text="Tap an empty tile to build."
  sheet.hide();sheet_kind="";mode="Inspect";selected=-1;target_tile=NO_TILE;move_source=NO_TILE;blueprint_selected=false;_hide_placement_actions();queue_redraw()
 
@@ -286,7 +298,7 @@ func _hide_placement_actions():
 
 func _sync_placement_actions():
  _hide_placement_actions()
- if not Model.SPECS.has(mode) and mode not in TERRAIN_OPTIONS:return
+ if not Model.SPECS.has(mode) and mode not in TERRAIN_OPTIONS and mode!="Move tenant":return
  cancel_button.show()
  cancel_button.position=Vector2(476,238)
  if not Model.SPECS.has(mode) or not blueprint_selected:return
@@ -323,7 +335,7 @@ func _tenant_grid(parent:Node)->GridContainer:
  return grid
 
 func _tenant_card(parent:Node,j:int)->Button:
- var b=_button(parent,"",func():_open_transfer(j))
+ var b=_button(parent,"",func():_select_tenant(j))
  b.custom_minimum_size=Vector2(150,70);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  b.add_theme_font_size_override("font_size",14);b.clip_text=true
  b.add_theme_constant_override("icon_max_width",24)
@@ -331,7 +343,9 @@ func _tenant_card(parent:Node,j:int)->Button:
   var c=city.clones[j];b.icon=tenant_icon
   var work="In shuttle" if c.home==-1 else (city.buildings[c.building].kind if c.building>=0 else "Unemployed")
   b.text=c.job+"\n"+work
-  b.accessibility_name=c.job+" — "+work+" — move tenant"
+  b.accessibility_name=c.job+" — "+work+" — select tenant"
+  b.toggle_mode=true;b.set_pressed_no_signal(chosen_tenant==j);b.set_meta("tenant_index",j)
+  b.set_drag_forwarding(_drag_tenant.bind(j,b),Callable(),Callable())
  else:
   b.text="Vacant";b.disabled=true
  return b
@@ -355,52 +369,141 @@ func _open_residence(i:int):
  _populate_resident_cards()
  sheet_content.add_child(HSeparator.new())
  resident_note=_label(sheet_content,"",14,Color("f2d18a"));resident_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- house_upgrade_button=_button(sheet_content,"",_upgrade_selected_house)
+ var actions=HBoxContainer.new();actions.add_theme_constant_override("separation",6);sheet_content.add_child(actions)
+ house_upgrade_button=_button(actions,"",_upgrade_selected_house);house_upgrade_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ house_move_button=_house_icon(actions,"Move selected tenant to another house","<path d='M2 11l8-7 8 7M5 10v10h9m1-5h7m-3-3 3 3-3 3'/>",_move_selected_tenant)
+ house_shuttle_button=_house_icon(actions,"Move tenants to shuttle","<rect x='3' y='4' width='18' height='15' rx='3'/><path d='M3 12h18M7 19v2m10-2v2M7 16h1m8 0h1'/>",_show_shuttle_tray)
  house_remove_button=_button(sheet_content,"",_open_house_removal)
  _refresh();queue_redraw()
 
-func _open_shuttle():
- selected=-1;target_tile=NO_TILE
- _clear_sheet("shuttle","Shuttle")
- var occupants=city.shuttle_passengers()
- _label(sheet_content,"%d/%d passengers · Unable to work"%[occupants.size(),Model.SHUTTLE_CAPACITY],17)
- tenant_grid=_tenant_grid(sheet_content)
- for n in range(Model.SHUTTLE_CAPACITY):
-  tenant_cards.append(_tenant_card(tenant_grid,occupants[n] if n<occupants.size() else -1))
- _refresh()
+func _house_icon(parent:Node,title:String,path:String,cb:Callable)->Button:
+ var b=_button(parent,"",cb);b.accessibility_name=title;b.tooltip_text=title;b.custom_minimum_size=Vector2(44,44)
+ var im=Image.new();im.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#d8efda' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>"+path+"</svg>")
+ b.icon=ImageTexture.create_from_image(im);b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ return b
 
-func _open_transfer(j:int):
+func _select_tenant(j:int):
+ if sheet_kind!="residential" or j not in city.residents(selected):return
+ chosen_tenant=j
+ for b in tenant_cards:
+  if b.toggle_mode:b.set_pressed_no_signal(b.get_meta("tenant_index",-1)==j)
+ _say("Tenant selected. Choose a move icon or drag to the open shuttle.")
+
+func _move_selected_tenant():
+ if sheet_kind!="residential":return
+ if chosen_tenant<0 or chosen_tenant not in city.residents(selected):
+  _say("Select a tenant first.");return
+ _begin_map_transfer(chosen_tenant)
+
+func _begin_map_transfer(j:int):
  if j<0 or j>=city.clones.size():return
- transfer_clone=j
- var c=city.clones[j]
- selected=c.home
- _clear_sheet("tenant_transfer",c.job)
- info=_label(sheet_content,"",15,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ transfer_clone=j;chosen_tenant=-1
+ sheet.hide();sheet_kind="";_close_shuttle_tray();selected=-1;target_tile=NO_TILE
+ mode="Move tenant";_sync_placement_actions()
+ _say("Choose a house labeled with a vacancy." if not _vacant_houses().is_empty() else "No completed residence currently has a vacancy.")
+
+func _vacant_houses()->Array[int]:
+ var result:Array[int]=[]
+ if mode!="Move tenant" or transfer_clone<0 or transfer_clone>=city.clones.size():return result
  for i in range(city.buildings.size()):
-  if not city.is_residence(i) or i==c.home:continue
-  var b=city.buildings[i];var beds=Model.SPECS[b.kind].beds
-  var button=_button(sheet_content,"%s (%d,%d) · %d/%d occupied"%[b.kind,b.pos.x+1,b.pos.y+1,city.residents(i).size(),beds],func():_transfer_to(i))
-  button.add_theme_font_size_override("font_size",14)
-  transfer_buttons[i]=button
- if c.home!=-1:
-  transfer_buttons[-1]=_button(sheet_content,"Move to Shuttle",func():_transfer_to(-1))
- _button(sheet_content,"Back",_return_to_tenant_source)
- _refresh()
+  if city.is_residence(i) and city.transfer_error(transfer_clone,i)=="":result.append(i)
+ return result
 
-func _return_to_tenant_source():
- if transfer_clone<0 or transfer_clone>=city.clones.size():_close_sheet();return
- var home:int=city.clones[transfer_clone].home
- if home==-1:_open_shuttle()
- else:_open_residence(home)
+func _vacancy_text(i:int)->String:
+ return "%d vacant"%[Model.SPECS[city.buildings[i].kind].beds-city.residents(i).size()]
 
-func _transfer_to(destination:int):
- if sheet_kind!="tenant_transfer":return
- var previous:int=city.clones[transfer_clone].home
- var err=city.transfer_tenant(transfer_clone,destination)
+func _vacancy_label_rect(i:int)->Rect2:
+ var c=center(city.buildings[i].pos)+Vector2(0,-28)
+ var w=ThemeDB.fallback_font.get_string_size(_vacancy_text(i),HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
+ return Rect2(c+Vector2(-w/2-6,-17),Vector2(w+12,23))
+
+func _cancel_active_action():
+ if mode=="Move tenant" and transfer_clone>=0:
+  var home:int=city.clones[transfer_clone].home
+  _close_sheet()
+  if home>=0:_open_residence(home)
+  else:_show_shuttle_tray()
+  return
+ _close_sheet()
+
+func _complete_map_transfer(i:int):
+ if i not in _vacant_houses():_say("Choose a marked house with a vacant bed.");return
+ var err=city.transfer_tenant(transfer_clone,i)
  if err!="":_say(err);return
- if previous==-1:_open_shuttle()
- else:_open_residence(previous)
- _say("Tenant moved. Shuttle passengers cannot work." if destination==-1 else "Tenant moved to residence.")
+ _close_sheet();_say("Tenant moved to residence.")
+
+func _create_shuttle_tray():
+ shuttle_tray=PanelContainer.new()
+ var style=_style(Color("1e352f"),Color("80aa8c"),10)
+ style.content_margin_left=6;style.content_margin_right=6;style.content_margin_top=4;style.content_margin_bottom=4
+ shuttle_tray.add_theme_stylebox_override("panel",style);add_child(shuttle_tray)
+ var col=VBoxContainer.new();col.add_theme_constant_override("separation",3);shuttle_tray.add_child(col)
+ var row=HBoxContainer.new();col.add_child(row)
+ shuttle_tray_title=_label(row,"Shuttle",16);shuttle_tray_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ shuttle_close_button=_house_icon(row,"Close shuttle","<path d='M6 6l12 12M18 6L6 18'/>",_close_shuttle_tray)
+ shuttle_slots=HBoxContainer.new();shuttle_slots.add_theme_constant_override("separation",4);col.add_child(shuttle_slots)
+ shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.size=Vector2(352,104);shuttle_tray.hide()
+
+func _open_shuttle():
+ if mode=="Move tenant":_close_sheet()
+ _show_shuttle_tray()
+
+func _show_shuttle_tray():
+ if not is_instance_valid(shuttle_tray):return
+ _refresh_shuttle_seats()
+ if shuttle_tray.visible:return
+ if is_instance_valid(shuttle_tween):shuttle_tween.kill()
+ shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.show()
+ shuttle_tween=create_tween();shuttle_tween.tween_property(shuttle_tray,"position",SHUTTLE_REST,0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _close_shuttle_tray():
+ if not is_instance_valid(shuttle_tray):return
+ if is_instance_valid(shuttle_tween):shuttle_tween.kill()
+ shuttle_tray.hide();shuttle_tray.position=Vector2(540,SHUTTLE_REST.y)
+
+func _refresh_shuttle_seats():
+ if not is_instance_valid(shuttle_slots):return
+ for child in shuttle_slots.get_children():shuttle_slots.remove_child(child);child.queue_free()
+ shuttle_seats.clear()
+ var aboard=city.shuttle_passengers()
+ shuttle_tray_title.text="Shuttle %d/6"%aboard.size()
+ for n in range(Model.SHUTTLE_CAPACITY):
+  var j:int=city.shuttle_occupant(n)
+  var b=_button(shuttle_slots,"",func():
+   if j>=0:_begin_map_transfer(j))
+  b.custom_minimum_size=Vector2(50,44);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.clip_text=true
+  b.add_theme_font_size_override("font_size",11)
+  for state in ["normal","hover","pressed","disabled"]:
+   var st=_style(Color("263d33") if j>=0 else Color("172d28"),Color("668472"))
+   st.content_margin_left=2;st.content_margin_right=2;st.content_margin_top=2;st.content_margin_bottom=2
+   b.add_theme_stylebox_override(state,st)
+  b.text=city.clones[j].job if j>=0 else "+"
+  b.accessibility_name=city.clones[j].job+" — choose house" if j>=0 else "Vacant shuttle seat"
+  b.set_drag_forwarding(Callable(),_can_drop_tenant.bind(n),_drop_tenant.bind(n))
+  shuttle_seats.append(b)
+
+func _drag_tenant(_at:Vector2,j:int,button:Button)->Variant:
+ if not shuttle_tray.visible or sheet_kind!="residential" or j not in city.residents(selected):return null
+ var preview=PanelContainer.new();preview.add_theme_stylebox_override("panel",_style(Color("365b46"),Color("bde5a2")));_label(preview,city.clones[j].job,16)
+ button.set_drag_preview(preview)
+ return {"tenant":j,"source":selected}
+
+func _can_drop_tenant(_at:Vector2,data:Variant,seat:int)->bool:
+ if not shuttle_tray.visible or sheet_kind!="residential" or not data is Dictionary:return false
+ if not data.has("tenant") or not data.has("source"):return false
+ if data.source!=selected or data.tenant not in city.residents(selected):return false
+ return seat>=0 and seat<Model.SHUTTLE_CAPACITY and city.shuttle_occupant(seat)<0 and city.transfer_error(data.tenant,-1)==""
+
+func _drop_tenant(at:Vector2,data:Variant,seat:int):
+ if not _can_drop_tenant(at,data,seat):return
+ if city.transfer_tenant(data.tenant,-1,seat)!="":return
+ if chosen_tenant==data.tenant:chosen_tenant=-1
+ _refresh_after_boarding.call_deferred()
+
+func _refresh_after_boarding():
+ if sheet_kind=="residential":_populate_resident_cards()
+ if shuttle_tray.visible:_refresh_shuttle_seats()
+ _say("Tenant boarded shuttle. Passenger cannot work.")
 
 func _upgrade_selected_house():
  if sheet_kind!="residential":return
@@ -440,18 +543,10 @@ func _refresh_residence():
  house_remove_button.text="Demolish · no refund" if b.level==1 else "Sell · "+_format(refund)+" coins"
  var err=city.removal_error(selected)
  house_remove_button.disabled=err!=""
+ house_move_button.disabled=occupants.is_empty()
+ house_shuttle_button.disabled=occupants.is_empty()
  resident_note.text=err
  resident_note.visible=err!=""
-
-func _refresh_transfer():
- if transfer_clone<0 or transfer_clone>=city.clones.size():return
- var c=city.clones[transfer_clone];var workplace="Unemployed" if c.building<0 else city.buildings[c.building].kind
- info.text="Current: %s · %s\nChoose a vacant residence or shuttle."%["Shuttle" if c.home==-1 else city.buildings[c.home].kind,workplace]
- for i in transfer_buttons:
-  var err=city.transfer_error(transfer_clone,i)
-  transfer_buttons[i].disabled=err!=""
-  transfer_buttons[i].tooltip_text=err
-  if i==-1:transfer_buttons[i].text="Shuttle %d/%d · Releases job"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
 
 func _open_workplace(i:int):
  if i<0:return
@@ -533,7 +628,6 @@ func _refresh():
  tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
  ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
  shuttle_button.text="Shuttle %d/%d"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
- if sheet_kind=="tenant_transfer":_refresh_transfer();return
  if sheet_kind=="build":_refresh_build_cards()
  if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
@@ -589,6 +683,15 @@ func _draw():
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+ if mode=="Move tenant":
+  for i in _vacant_houses():
+   var b=city.buildings[i]
+   for x in range(b.size.x):
+    for y in range(b.size.y):
+     var d=diamond(center(b.pos+Vector2i(x,y)));d.append(d[0]);draw_polyline(d,Color("b6efa3"),2.5)
+   var r=_vacancy_label_rect(i)
+   draw_rect(r,Color("365f3d"))
+   draw_string(ThemeDB.fallback_font,r.position+Vector2(6,17),_vacancy_text(i),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("d5ffcd"))
  if city.inside(target_tile):
   var valid=true
   if Model.SPECS.has(mode):valid=_preview_error()==""
@@ -611,6 +714,11 @@ func _zoom_at(factor:float,point:Vector2):
 
 func _map_click(pos:Vector2):
  var p=tile_at(pos)
+ if mode=="Move tenant":
+  for i in _vacant_houses():
+   if _vacancy_label_rect(i).has_point(pos):_complete_map_transfer(i);return
+  if city.inside(p):_complete_map_transfer(city.building_at(p))
+  return
  if not city.inside(p):
   if not Model.SPECS.has(mode) and mode not in TERRAIN_OPTIONS:_close_sheet()
   return
