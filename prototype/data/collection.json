@@ -8,7 +8,11 @@
       "population": 6,
       "clue": "Small Tree ×1",
       "seconds": 300,
-      "lore": "Tiny squirrel-like creature with a leaf-shaped tail"
+      "lore": "Tiny squirrel-like creature with a leaf-shaped tail",
+      "decorations": {
+        "Small Tree": 1
+      },
+      "buildings": []
     },
     {
       "id": "C002",
@@ -18,7 +22,11 @@
       "population": 8,
       "clue": "Flower Bed ×2",
       "seconds": 300,
-      "lore": "Round moth with petal-shaped wings"
+      "lore": "Round moth with petal-shaped wings",
+      "decorations": {
+        "Flower Bed": 2
+      },
+      "buildings": []
     },
     {
       "id": "C003",
@@ -28,7 +36,11 @@
       "population": 10,
       "clue": "Park Bench ×1",
       "seconds": 600,
-      "lore": "Short-legged stone-coated pup"
+      "lore": "Short-legged stone-coated pup",
+      "decorations": {
+        "Park Bench": 1
+      },
+      "buildings": []
     },
     {
       "id": "C004",
@@ -38,7 +50,11 @@
       "population": 12,
       "clue": "Street Lamp ×2",
       "seconds": 600,
-      "lore": "Small bird with a softly glowing throat"
+      "lore": "Small bird with a softly glowing throat",
+      "decorations": {
+        "Street Lamp": 2
+      },
+      "buildings": []
     },
     {
       "id": "C005",
@@ -48,7 +64,11 @@
       "population": 16,
       "clue": "Sakura Tree ×1",
       "seconds": 1200,
-      "lore": "Rabbit-like creature with petal ears"
+      "lore": "Rabbit-like creature with petal ears",
+      "decorations": {
+        "Sakura Tree": 1
+      },
+      "buildings": []
     },
     {
       "id": "C006",
@@ -58,7 +78,11 @@
       "population": 20,
       "clue": "Fountain ×1",
       "seconds": 1800,
-      "lore": "Little translucent amphibian with dotted markings"
+      "lore": "Little translucent amphibian with dotted markings",
+      "decorations": {
+        "Fountain": 1
+      },
+      "buildings": []
     },
     {
       "id": "C007",
@@ -68,7 +92,11 @@
       "population": 24,
       "clue": "Community Garden ×1",
       "seconds": 1800,
-      "lore": "Moss-shell creature with tiny sprouts"
+      "lore": "Moss-shell creature with tiny sprouts",
+      "decorations": {
+        "Community Garden": 1
+      },
+      "buildings": []
     },
     {
       "id": "C008",
@@ -78,7 +106,11 @@
       "population": 32,
       "clue": "Park Clock ×1",
       "seconds": 2700,
-      "lore": "Curious clockwork cat-like creature"
+      "lore": "Curious clockwork cat-like creature",
+      "decorations": {
+        "Park Clock": 1
+      },
+      "buildings": []
     },
     {
       "id": "C009",
@@ -88,7 +120,11 @@
       "population": 45,
       "clue": "Reflecting Pool ×1",
       "seconds": 3600,
-      "lore": "Silvery fish with reflective fan fins"
+      "lore": "Silvery fish with reflective fan fins",
+      "decorations": {
+        "Reflecting Pool": 1
+      },
+      "buildings": []
     },
     {
       "id": "C010",
@@ -98,7 +134,13 @@
       "population": 70,
       "clue": "Neon Planter ×1 and Power Station built",
       "seconds": 5400,
-      "lore": "Tiny gliding creature with luminous patterned membranes"
+      "lore": "Tiny gliding creature with luminous patterned membranes",
+      "decorations": {
+        "Neon Planter": 1
+      },
+      "buildings": [
+        "Power Station"
+      ]
     },
     {
       "id": "C011",
@@ -108,7 +150,11 @@
       "population": 110,
       "clue": "Levitation Fountain ×1",
       "seconds": 7200,
-      "lore": "Small crystalline dragon-like creature"
+      "lore": "Small crystalline dragon-like creature",
+      "decorations": {
+        "Levitation Fountain": 1
+      },
+      "buildings": []
     },
     {
       "id": "C012",
@@ -118,7 +164,13 @@
       "population": 150,
       "clue": "Grand Monument ×1 and Observatory built",
       "seconds": 14400,
-      "lore": "Ethereal crowned creature with flowing aurora-like feathers"
+      "lore": "Ethereal crowned creature with flowing aurora-like feathers",
+      "decorations": {
+        "Grand Monument": 1
+      },
+      "buildings": [
+        "Observatory"
+      ]
     }
   ],
   "exchanges": [

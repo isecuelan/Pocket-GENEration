@@ -61,6 +61,8 @@ var exchange_catalog:Dictionary={}
 var creature_discovered:Dictionary={}
 var creature_inventory:Dictionary={}
 var card_claims:Dictionary={}
+var active_survey:Dictionary={}
+var survey_serial:int=0
 var exchange_history:Dictionary={}
 var exchange_transactions:Dictionary={}
 var profession_categories:Dictionary={}
@@ -565,6 +567,7 @@ func _earn_for(seconds:float,factor:float)->float:
 
 func advance_offline(elapsed:float)->float:
  # Only currently productive workplaces pay; each stops at its own remaining work time.
+ advance_survey(maxf(0.0,elapsed))
  return _earn_for(maxf(0.0,elapsed),OFFLINE_RATE)
 
 func clone_seconds()->float:
@@ -599,6 +602,59 @@ func profession_workplaces(job:String)->Array:
    var req=SPECS[kind].slots[job]
    result.append({"name":kind,"count":req[0],"rate":req[1]})
  return result
+
+func completed_building(kind:String)->bool:
+ for b in buildings:
+  if b.kind==kind and b.remaining<=0:return true
+ return false
+
+func survey_requirements(id:String)->Array[String]:
+ var unmet:Array[String]=[]
+ if not creature_catalog.has(id):return ["Unknown survey."]
+ var data=creature_catalog[id]
+ if not completed_building("Farm"):unmet.append("Complete Farm")
+ if clones.size()<int(data.population):unmet.append("Population %d/%d"%[clones.size(),int(data.population)])
+ for kind in data.decorations:
+  var count=decoration_count(kind)
+  if count<int(data.decorations[kind]):unmet.append("%s %d/%d"%[kind,count,int(data.decorations[kind])])
+ for kind in data.buildings:
+  if not completed_building(kind):unmet.append("Complete "+kind)
+ return unmet
+
+func survey_start_error(id:String)->String:
+ if not active_survey.is_empty():return "One survey at a time."
+ return "; ".join(survey_requirements(id))
+
+func start_survey(id:String)->String:
+ var err=survey_start_error(id)
+ if err!="":return err
+ survey_serial+=1
+ active_survey={"id":id,"remaining":float(creature_catalog[id].seconds),"serial":survey_serial}
+ return ""
+
+func survey_state()->String:
+ if active_survey.is_empty():return "idle"
+ if active_survey.remaining<=0:return "ready"
+ if not survey_requirements(active_survey.id).is_empty():return "paused"
+ return "running"
+
+func advance_survey(seconds:float)->void:
+ if survey_state()=="running":active_survey.remaining=maxf(0.0,active_survey.remaining-maxf(0.0,seconds))
+
+func claim_survey(serial:int)->String:
+ if active_survey.is_empty() or int(active_survey.serial)!=serial:return "No matching survey."
+ if survey_state()!="ready":return "Survey is not finished."
+ var id:String=active_survey.id
+ var err=grant_card(id,"survey-%d"%serial)
+ if err!="":return err
+ active_survey.clear()
+ return ""
+
+func cancel_survey(serial:int)->String:
+ if active_survey.is_empty() or int(active_survey.serial)!=serial:return "No matching survey."
+ if survey_state()=="ready":return "Claim the finished survey instead."
+ active_survey.clear()
+ return ""
 
 func card_quantity(id:String)->int:
  return int(creature_inventory.get(id,0))
@@ -694,6 +750,7 @@ func advance(delta:float)->void:
  while delta>0.00001:
   var step:float=minf(delta,0.25)
   _earn_for(step,1.0)
+  advance_survey(step)
   for b in buildings:
    if b.remaining>0:
     b.remaining=maxf(0.0,b.remaining-step)

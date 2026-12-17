@@ -101,9 +101,17 @@ var tenant_icon:ImageTexture
 var house_upgrade_button:Button
 var house_remove_button:Button
 var house_confirm_remove:Button
+var survey_buttons:Dictionary={}
+var survey_rows:Dictionary={}
+var survey_progress:Label
+var survey_claim_button:Button
+var survey_cancel_button:Button
+var survey_back_button:Button
+var survey_cancel_pending=false
 var gallery_tabs:Dictionary={}
 var gallery_cards:Dictionary={}
 var gallery_exchange_buttons:Dictionary={}
+var gallery_survey_button:Button
 var gallery_body:VBoxContainer
 var gallery_grid:GridContainer
 var gallery_search:LineEdit
@@ -1001,9 +1009,9 @@ func _gallery_layout():
    gallery_rarity=_gallery_filter(row,["All rarities","Common","Uncommon","Rare","Legendary"])
    gallery_sort=_gallery_filter(row,["ID","Rarity","Quantity"])
    var entries=HBoxContainer.new();sheet_content.add_child(entries)
-   var survey=_button(entries,"Wildlife surveys",func():_gallery_unavailable("Wildlife surveys require completed Farm and habitat decorations. Survey gameplay is not implemented yet."))
+   gallery_survey_button=_button(entries,"Wildlife surveys",_open_surveys)
    var packs=_button(entries,"Mystery packs",func():_gallery_unavailable("Pack prices, odds and premium currency are not finalized."))
-   survey.size_flags_horizontal=Control.SIZE_EXPAND_FILL;packs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+   gallery_survey_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;packs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  gallery_body=VBoxContainer.new();gallery_body.add_theme_constant_override("separation",6);sheet_content.add_child(gallery_body)
  _gallery_render()
 
@@ -1098,7 +1106,7 @@ func _gallery_creature_detail(id:String):
  _gallery_detail_heading(data.name if known else "Undiscovered creature")
  _gallery_detail_text(id+" · "+data.habitat+" · "+data.rarity)
  _gallery_detail_text("Habitat clue: "+data.clue+" · Population "+str(int(data.population)))
- _gallery_detail_text("Proposed survey: "+_lab_time(data.seconds))
+ _gallery_detail_text("Survey duration: "+_lab_time(data.seconds))
  if known:
   gallery_seen[id]=true
   _gallery_detail_text(data.lore)
@@ -1108,6 +1116,76 @@ func _gallery_creature_detail(id:String):
    if city.exchange_catalog[eid].requires.has(id):sets.append(city.exchange_catalog[eid].name)
   _gallery_detail_text("Exchange sets: "+", ".join(sets))
  _gallery_detail_back()
+
+func _open_surveys():
+ _clear_sheet("surveys","Wildlife Surveys")
+ sheet.position=Vector2(8,140);sheet.size=Vector2(524,744);sheet.set_deferred("size",Vector2(524,744))
+ sheet_scroll.custom_minimum_size=Vector2(490,670)
+ survey_buttons.clear();survey_rows.clear();survey_cancel_pending=false
+ survey_progress=_label(sheet_content,"",19,Color("bde5a2"));survey_progress.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ var actions=HBoxContainer.new();sheet_content.add_child(actions)
+ survey_claim_button=_button(actions,"Claim card",_claim_active_survey);survey_claim_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ survey_cancel_button=_button(actions,"Cancel survey",_cancel_active_survey);survey_cancel_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ survey_back_button=_button(sheet_content,"Back to Creatures",func():gallery_view="Creatures";_gallery_layout())
+ var ids=city.creature_catalog.keys();ids.sort()
+ ids.sort_custom(func(a,b):
+  var ready_a=city.survey_requirements(a).is_empty();var ready_b=city.survey_requirements(b).is_empty()
+  return ready_a if ready_a!=ready_b else a<b
+ )
+ for id in ids:
+  var data=city.creature_catalog[id]
+  var row=VBoxContainer.new();row.add_theme_constant_override("separation",3);sheet_content.add_child(row)
+  var name=_label(row,"",17,Color("e9f4eb"));name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  var requirements=_label(row,"",14,Color("b0cec0"));requirements.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  var button=_button(row,"",func():_start_survey(id))
+  survey_rows[id]={"name":name,"requirements":requirements};survey_buttons[id]=button
+  sheet_content.add_child(HSeparator.new())
+ _refresh_surveys();queue_redraw()
+
+func _refresh_surveys():
+ if sheet_kind!="surveys" or not is_instance_valid(survey_progress):return
+ var state=city.survey_state()
+ survey_claim_button.visible=state=="ready"
+ survey_cancel_button.visible=state in ["running","paused"]
+ survey_cancel_button.text="Confirm cancel (no reward)" if survey_cancel_pending else "Cancel survey"
+ if state=="idle":
+  survey_progress.text="Choose one free survey" if city.completed_building("Farm") else "Locked · Complete Farm"
+ else:
+  var id:String=city.active_survey.id;var data=city.creature_catalog[id]
+  var name=data.name if city.creature_discovered.has(id) else data.habitat+" survey "+id
+  if state=="ready":survey_progress.text=name+" · Ready to claim"
+  elif state=="paused":survey_progress.text=name+" · Paused "+_lab_time(city.active_survey.remaining)+"\n"+", ".join(city.survey_requirements(id))
+  else:survey_progress.text=name+" · "+_lab_time(city.active_survey.remaining)
+ for id in survey_rows:
+  var data=city.creature_catalog[id]
+  var name=data.name if city.creature_discovered.has(id) else id+" · ???"
+  survey_rows[id].name.text=name+" · "+data.habitat+" · "+data.rarity
+  var unmet=city.survey_requirements(id)
+  survey_rows[id].requirements.text="%s · Population %d · %s%s"%[data.clue,data.population,_lab_time(data.seconds),"\n"+", ".join(unmet) if not unmet.is_empty() else ""]
+  var btn:Button=survey_buttons[id]
+  btn.disabled=city.survey_start_error(id)!=""
+  btn.text="In progress" if not city.active_survey.is_empty() and city.active_survey.id==id and state!="ready" else ("Ready to claim" if not city.active_survey.is_empty() and city.active_survey.id==id else "Start free survey" if not btn.disabled else "Unavailable")
+  survey_rows[id].name.modulate=Color("bde5a2") if unmet.is_empty() else Color("a0aba4")
+
+func _start_survey(id:String):
+ if sheet_kind!="surveys":return
+ var err=city.start_survey(id)
+ survey_cancel_pending=false;_say("Survey started." if err=="" else err)
+
+func _claim_active_survey():
+ if sheet_kind!="surveys" or city.active_survey.is_empty():return
+ var id:String=city.active_survey.id
+ var err=city.claim_survey(int(city.active_survey.serial))
+ survey_cancel_pending=false
+ _say("Card acquired: "+city.creature_catalog[id].name if err=="" else err)
+
+func _cancel_active_survey():
+ if sheet_kind!="surveys" or city.active_survey.is_empty():return
+ if not survey_cancel_pending:
+  survey_cancel_pending=true;_refresh_surveys();return
+ var err=city.cancel_survey(int(city.active_survey.serial))
+ survey_cancel_pending=false
+ _say("Survey cancelled." if err=="" else err)
 
 func _gallery_unavailable(message:String):
  _gallery_detail_heading("Collection activities");_gallery_detail_text(message);_gallery_detail_back()
@@ -1398,6 +1476,7 @@ func _refresh():
  if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
  if sheet_kind=="workplace":_refresh_workplace();return
+ if sheet_kind=="surveys":_refresh_surveys();return
  if sheet_kind in ["lab","lab_splice"]:_refresh_lab();return
  if not is_instance_valid(info):return
  if sheet_kind=="expansion":info.text="%d → %d tiles | %s coins\nHappiness discount: %.2f%%"%[city.capacity,city.capacity+10,_format(city.expansion_price()),city.happiness_discount()*100]
