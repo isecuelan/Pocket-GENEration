@@ -112,11 +112,13 @@ func run():
  check(ui.sheet_kind=="residential" and ui.residence_title.text=="Basic Residence" and ui.residence_level.text=="Lv. 1/8" and ui.info.text.contains("Tenants 2/2"),"residence uses centered title right level and occupancy")
  await process_frame
  check(ui.tenant_grid.columns==3 and ui.tenant_cards.size()==2 and ui.tenant_cards[0].text.contains("Mayor") and ui.tenant_cards[1].text.contains("Secretary"),"three-column tenant boxes show actual occupants")
- check(absf(ui.residence_title.get_global_rect().get_center().x-ui.sheet.get_global_rect().get_center().x)<1 and ui.residence_level.get_global_rect().end.x>500,"title centered and level on far right")
+ check(absf(ui.residence_title.get_global_rect().get_center().x-ui.sheet.get_global_rect().get_center().x)<1 and ui.residence_level.get_global_rect().end.x>=ui.sheet.get_global_rect().end.x-13,"title centered and level on far right")
+ check(ui.sheet.size.x<=410 and ui.sheet.position.x>=65 and absf(ui.sheet.get_global_rect().get_center().x-270)<1 and ui.sheet.size.y<=330,"small housing popup leaves visible map margins on all sides")
+ ui._resize_house_popup(15)
  for n in range(13):ui._tenant_card(ui.tenant_grid,-1)
  await process_frame
  var last=ui.tenant_grid.get_child(14)
- check(ui.tenant_grid.get_child_count()==15 and last.get_global_rect().end.y<ui.house_upgrade_button.get_global_rect().position.y and ui.house_remove_button.get_global_rect().end.y<=907,"15 boxes fit in five rows above actions")
+ check(ui.tenant_grid.get_child_count()==15 and last.get_global_rect().end.y<ui.house_upgrade_button.get_global_rect().position.y and ui.house_remove_button.get_global_rect().end.y<=ui.sheet.get_global_rect().end.y,"15 boxes fit in five rows above actions")
  ui._open_residence(1)
  var upgrade_coins=ui.city.coins
  ui.house_upgrade_button.pressed.emit()
@@ -145,7 +147,8 @@ func run():
  ui.shuttle_close_button.pressed.emit()
  check(not ui.shuttle_tray.visible and ui.sheet.visible and not ui.house_remove_button.disabled,"X closes only shuttle and vacant house can be sold")
  ui.house_remove_button.pressed.emit()
- check(ui.sheet_kind=="residence_removal" and ui.info.text.contains("Refund: 1,500 coins") and ui.info.text.contains("vacant"),"vacant sale confirmation")
+ await process_frame
+ check(ui.sheet_kind=="residence_removal" and ui.info.text.contains("Refund: 1,500 coins") and ui.info.text.contains("vacant") and ui.sheet.size.x<=410,"vacant sale confirmation stays in compact popup")
  ui.sheet_content.get_child(ui.sheet_content.get_child_count()-1).pressed.emit()
  check(ui.sheet_kind=="residential" and ui.city.building_at(Vector2i(1,2))>=0,"sale cancellation retains house")
  ui.house_remove_button.pressed.emit()
@@ -174,5 +177,8 @@ func run():
  var up=InputEventMouseButton.new();up.position=finish;up.button_index=MOUSE_BUTTON_LEFT;up.pressed=false;root.push_input(up)
  await process_frame
  check(ui.city.shuttle_occupant(2)==0,"actual GUI pointer drop boards targeted shuttle seat")
+ ui._open_quick("Gallery")
+ await process_frame
+ check(ui.sheet.size.x==524 and ui.sheet.position.x==8,"other panels retain original full-width layout")
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)

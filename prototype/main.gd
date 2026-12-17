@@ -44,6 +44,7 @@ var normal_sheet_header:HBoxContainer
 var residence_title:Label
 var residence_level:Label
 var tenant_grid:GridContainer
+var tenant_area:VBoxContainer
 var tenant_cards:Array[Button]=[]
 var resident_note:Label
 var shuttle_button:Button
@@ -58,6 +59,8 @@ var shuttle_seats:Array[Button]=[]
 var shuttle_close_button:Button
 var shuttle_tween:Tween
 const SHUTTLE_REST=Vector2(180,120)
+const HOUSE_POPUP_SIZE=Vector2(400,560)
+const HOUSE_POPUP_POSITION=Vector2(70,240)
 var tenant_icon:ImageTexture
 var house_upgrade_button:Button
 var house_remove_button:Button
@@ -174,9 +177,9 @@ func _ui():
  sheet_title=_label(normal_sheet_header,"",23);sheet_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  _button(normal_sheet_header,"Close",_close_sheet)
  residential_header=HBoxContainer.new();layout.add_child(residential_header)
- var close_house=_button(residential_header,"Close",_close_sheet);close_house.custom_minimum_size.x=84
- residence_title=_label(residential_header,"",22);residence_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;residence_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- residence_level=_label(residential_header,"",17,Color("bde5a2"));residence_level.custom_minimum_size.x=84;residence_level.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ var close_house=_button(residential_header,"×",_close_sheet);close_house.custom_minimum_size.x=62;close_house.accessibility_name="Close residence"
+ residence_title=_label(residential_header,"",20);residence_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;residence_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ residence_level=_label(residential_header,"",17,Color("bde5a2"));residence_level.custom_minimum_size.x=62;residence_level.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  residential_header.hide()
  build_tabs=HBoxContainer.new();build_tabs.add_theme_constant_override("separation",6);layout.add_child(build_tabs)
  var group=ButtonGroup.new()
@@ -197,18 +200,21 @@ func _ui():
 
 func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null
- resident_note=null;tenant_grid=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
+ resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray()
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
  build_tabs.visible=kind=="build"
  var residential=kind=="residential"
+ var house_popup=residential or kind=="residence_removal"
  normal_sheet_header.visible=not residential;residential_header.visible=residential
- sheet_scroll.custom_minimum_size.y=584 if residential else (186 if kind=="build" else 232)
- sheet.position=Vector2(8,230 if residential else 597)
- sheet.size=Vector2(524,667 if residential else 300)
- sheet.set_deferred("size",Vector2(524,667 if residential else 300))
+ sheet_scroll.custom_minimum_size=Vector2(366 if house_popup else 490,496 if residential else (186 if kind=="build" else 232))
+ sheet_content.custom_minimum_size.x=354 if house_popup else 476
+ var popup_size=HOUSE_POPUP_SIZE if residential else Vector2(400 if house_popup else 524,300)
+ sheet.position=HOUSE_POPUP_POSITION if residential else (Vector2(70,370) if house_popup else Vector2(8,597))
+ sheet.size=popup_size
+ sheet.set_deferred("size",popup_size)
  sheet_scroll.scroll_vertical=0
  for child in sheet_content.get_children():sheet_content.remove_child(child);child.queue_free()
  sheet.show()
@@ -336,9 +342,9 @@ func _tenant_grid(parent:Node)->GridContainer:
 
 func _tenant_card(parent:Node,j:int)->Button:
  var b=_button(parent,"",func():_select_tenant(j))
- b.custom_minimum_size=Vector2(150,70);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- b.add_theme_font_size_override("font_size",14);b.clip_text=true
- b.add_theme_constant_override("icon_max_width",24)
+ b.custom_minimum_size=Vector2(110,58);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ b.add_theme_font_size_override("font_size",12);b.clip_text=true
+ b.add_theme_constant_override("icon_max_width",18)
  if j>=0:
   var c=city.clones[j];b.icon=tenant_icon
   var work="In shuttle" if c.home==-1 else (city.buildings[c.building].kind if c.building>=0 else "Unemployed")
@@ -363,18 +369,28 @@ func _open_residence(i:int):
  selected=i;target_tile=NO_TILE;mode="Inspect"
  _clear_sheet("residential",city.buildings[i].kind)
  residence_title.text=city.buildings[i].kind
- info=_label(sheet_content,"",16,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- var reserved=VBoxContainer.new();reserved.custom_minimum_size.y=374;sheet_content.add_child(reserved)
- tenant_grid=_tenant_grid(reserved)
+ info=_label(sheet_content,"",14,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ tenant_area=VBoxContainer.new();sheet_content.add_child(tenant_area)
+ tenant_grid=_tenant_grid(tenant_area)
  _populate_resident_cards()
  sheet_content.add_child(HSeparator.new())
  resident_note=_label(sheet_content,"",14,Color("f2d18a"));resident_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  var actions=HBoxContainer.new();actions.add_theme_constant_override("separation",6);sheet_content.add_child(actions)
- house_upgrade_button=_button(actions,"",_upgrade_selected_house);house_upgrade_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ house_upgrade_button=_button(actions,"",_upgrade_selected_house);house_upgrade_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;house_upgrade_button.add_theme_font_size_override("font_size",13)
  house_move_button=_house_icon(actions,"Move selected tenant to another house","<path d='M2 11l8-7 8 7M5 10v10h9m1-5h7m-3-3 3 3-3 3'/>",_move_selected_tenant)
  house_shuttle_button=_house_icon(actions,"Move tenants to shuttle","<rect x='3' y='4' width='18' height='15' rx='3'/><path d='M3 12h18M7 19v2m10-2v2M7 16h1m8 0h1'/>",_show_shuttle_tray)
  house_remove_button=_button(sheet_content,"",_open_house_removal)
+ _resize_house_popup(int(Model.SPECS[city.buildings[i].kind].beds))
  _refresh();queue_redraw()
+
+func _resize_house_popup(beds:int):
+ var rows=clampi(ceili(beds/3.0),1,5)
+ var height=304.0+64.0*(rows-1)
+ if is_instance_valid(tenant_area):tenant_area.custom_minimum_size.y=58.0*rows+6.0*(rows-1)
+ sheet_scroll.custom_minimum_size.y=height-64
+ sheet.position=Vector2(HOUSE_POPUP_POSITION.x,520-height/2)
+ sheet.size=Vector2(HOUSE_POPUP_SIZE.x,height)
+ sheet.set_deferred("size",Vector2(HOUSE_POPUP_SIZE.x,height))
 
 func _house_icon(parent:Node,title:String,path:String,cb:Callable)->Button:
  var b=_button(parent,"",cb);b.accessibility_name=title;b.tooltip_text=title;b.custom_minimum_size=Vector2(44,44)
