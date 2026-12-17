@@ -279,7 +279,7 @@ Arithmetic checks: 30 buildings, 193 slots, all 60 roster professions appear in 
 
 ## 8. Decorations, expansion and unresolved progression
 
-### Initial 20-decoration roster — proposed for owner review (2026-12-18)
+### Initial 20-decoration roster — owner approved (2026-12-18)
 
 Decorations consume actual footprint capacity and generate happiness only while placed. No employment, direct income or required road connections. Multiple copies allowed from start; instant placement, free movement and zero refund on removal are proposed. Base textures use existing approved asset materials. Population-only unlocks are proposed so decorations cannot block job discovery. Symmetric decorative objects may reuse one sprite if visually correct; asymmetric objects require true SW/SE directional art, not mirrors. Pricing and happiness are provisional. Higher happiness per tile for some modern/futuristic objects is a progression incentive; large monuments prioritize visual variety. All costs excluded from happiness discounts. The earlier grand monument +8 example is revised to +14 for a 9-tile footprint to improve its value.
 
@@ -308,6 +308,35 @@ Decorations consume actual footprint capacity and generate happiness only while 
 
 Design groups: D01–05 foundation, D06–10 community, D11–15 urban/modern, D16–20 futuristic. The exact formula remains cap = 0.4 × deployable capacity and discount percent = min(20, 20 × placed happiness / cap). Each capacity expansion +10 raises happiness cap +4; at capacity 50, happiness 20 discounts 20%, at capacity 60 it discounts 16.67%. At capacity 30, a 12-happiness layout reaches 20% but consumes meaningful building space; verify early decoration prices do not make unlimited capacity/economic growth trivial. Prior proposed expansion pricing 150,000 first, +35% each purchase is stale relative to the revised 50,000 starting balance; revisit affordability. Road price similarly TBD. Suggested repair issue types: plumbing, fuse, equipment, roof, ventilation, network, futuristic system/power cell; icons and applicable buildings TBD.
 
+## 8A. Creature discovery and collection — design proposal
+
+Original optional collection activity, separate from clone splicing and employment. Test target proposed: 12 original creature cards; launch target proposed: 30 cards (18 new after test; owner has not specified count). No extra currency, food, eggs, pet care, paid draws, capture purchases, job effects or creature combat. Cards are collectibles and do not generate income, happiness or discounts. Creature art and cards remain unproduced.
+
+### Proposed discovery system: City Wildlife Surveys
+
+- Unlock survey interface after Farm is constructed; accessible from Gallery or Genesis Laboratory, no new required building or land footprint.
+- Creature habitats are determined by actual placed city decorations and built structures, with population thresholds. A clue (habitat and requirements) is shown for undiscovered species, not the full creature illustration.
+- Eligible surveys are free, one active survey at a time, and use a real-time timer separate from clone generation. Pick a survey target by its clue; on completion reveal the unique permanent card. Deterministic: no duplicate draws, no purchase of clues, no random odds, no guaranteed paid shortcuts.
+- Surveys progress offline and stop when ready to claim. The 10h/70% restriction applies to coin earnings only, not this timer. During active survey keep requirements satisfied; removing a required decoration pauses progress until restored (with clear UI warning). A finished card remains earned even if its habitat changes. One claim per species; no inventory consumables. This is a draft, not implemented.
+- Creature cards include ID, name, original portrait, habitat, rarity, short lore, discovery condition, discovered date. Rarity reflects progression/requirement difficulty, not probability. Gallery shows silhouettes and total completion, filters by habitat/rarity, new unlock markers and a detail page. No gameplay/stat power attached to rarity.
+
+| ID | Creature | Habitat | Rarity | Population | Survey conditions | Timer | Visual concept |
+|---|---|---|---|---:|---|---|---|
+| C001 | Sprigtail | Garden | Common | 6 | Small Tree ×1 | 5m | tiny squirrel-like creature with a leaf-shaped tail |
+| C002 | Petalwing | Garden | Common | 8 | Flower Bed ×2 | 5m | round moth with petal-shaped wings |
+| C003 | Pebblepup | Neighborhood | Common | 10 | Park Bench ×1 | 10m | short-legged stone-coated pup |
+| C004 | Lantern Finch | Neighborhood | Common | 12 | Street Lamp ×2 | 10m | small bird with a softly glowing throat |
+| C005 | Blossom Hopper | Garden | Uncommon | 16 | Sakura Tree ×1 | 20m | rabbit-like creature with petal ears |
+| C006 | Aquadot | Wetland | Uncommon | 20 | Fountain ×1 | 30m | little translucent amphibian with dotted markings |
+| C007 | Mossback | Garden | Uncommon | 24 | Community Garden ×1 | 30m | moss-shell creature with tiny sprouts |
+| C008 | Clockwhisker | Neighborhood | Uncommon | 32 | Park Clock ×1 | 45m | curious clockwork cat-like creature |
+| C009 | Mirrorfin | Wetland | Rare | 45 | Reflecting Pool ×1 | 60m | silvery fish with reflective fan fins |
+| C010 | Voltglider | Technological | Rare | 70 | Neon Planter ×1 and Power Station built | 90m | tiny gliding creature with luminous patterned membranes |
+| C011 | Prismdrake | Technological | Rare | 110 | Levitation Fountain ×1 | 2h | small crystalline dragon-like creature |
+| C012 | Auroracrown | Technological | Legendary | 150 | Grand Monument ×1 and Observatory built | 4h | ethereal crowned creature with flowing aurora-like feathers |
+
+Rarity counts: 4 common, 4 uncommon, 3 rare, 1 legendary. All conditions reference the 20 approved decoration types or prior approved building roster; no new mandatory construction. Population, timers and required decoration quantities are provisional and must be tested, especially high-population species. Card art direction proposal: consistent original retro-futuristic pixel style with a clear creature silhouette, landscape/habitat scene and standardized editable rarity/name frame; portrait ratio TBD. No art generation at this stage.
+
 ## 9. Progress tracker and next work
 
 | Milestone | State |
@@ -320,16 +349,16 @@ Design groups: D01–05 foundation, D06–10 community, D11–15 urban/modern, D
 | Housing | Approved 10 footprints/capacities, Lv.1–8 and resale rules; seven later-tier designs now specified; final artwork pending |
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
 | 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
-| 20+ decorations | 20-design draft documented with footprint, happiness, price, population unlock and artwork notes; approval pending |
-| Creature collection and Gallery | Pending design |
+| 20+ decorations | 20 designs approved; prices and happiness provisional pending balance testing; artwork pending |
+| Creature collection and Gallery | 12 test creature cards and habitat survey system proposed; owner approval pending; complete Gallery/UI design pending |
 | Tutorial, balancing, implementation | Pending |
 | Godot/Android build and testing | Pending; no implementation or testing claimed |
 
 Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 test clone character designs; 150 planned for public release, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
-### Immediate next milestone: approve decorations, then creatures
-1. Review and approve the 20-decoration draft; preserve stable gene IDs for the planned 150-profession launch; refine splicing transaction/UI rules during implementation.
-2. Design creature collection, Gallery and tutorial; verify startup has enough housing, jobs, capacity and coins.
+### Immediate next milestone: approve creature collection, then Gallery
+1. Review creature survey mechanics, card roster and test/release creature counts; preserve stable gene IDs for the planned 150-profession launch; refine splicing transaction/UI rules during implementation.
+2. Complete Gallery and tutorial design; verify startup has enough housing, jobs, capacity and coins.
 3. Simulate early/mid/late economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize numerical balance in centralized configuration.
 4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI and Android performance testing with the 60-profession build.
 5. After test balance is validated, expand to 150 professions for public release: 90 additional original professions, recipes, compatible exact employment slots (new/revised buildings only with approval), character art, Gallery entries and regression tests. Rebalance the larger content set before publication.
@@ -349,3 +378,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Gene recipe graph validated:** repaired PG031 Accountant (Cashier+Cashier) and PG034 Electrician (Mechanic+Factory Worker); preserved all other 56 combinations. Programmatic check of 58 unordered pairs, unique outputs, 60/60 roster reachability from starters, topological order and absence of self-dependencies; max dependency depth 12. No artwork/game code modified and no gameplay playtest. Validated candidate awaits owner approval; next design phase is decorations and happiness.
 
 - **2026-12-18 — Gene phase accepted; decoration roster drafted:** owner confirmed proceeding to decorations. Documented 20 proposed decorations with footprints, materials, prices, unlock thresholds, happiness and concepts. Happiness rules retained; artwork and gameplay tests pending. No code or assets modified. Next: approve decoration roster, then design creature collection.
+
+- **2026-12-18 — Decoration phase accepted; creature discovery drafted:** owner confirmed proceeding to creatures. All 20 decorations documented as approved, numbers adjustable. Proposed optional habitat-based deterministic surveys, 12 test/30 launch cards, unique collection without extra currency or economy effects; roster and timers awaiting approval. No code or artwork modified. Next: review creature collection and design Gallery.
