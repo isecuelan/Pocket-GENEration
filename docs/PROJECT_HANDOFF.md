@@ -93,8 +93,8 @@ Owner approved revised 60 roster, then selected Mayor + Secretary as starters. S
 
 Curious, Enchanted, Evil, Resident, Special unused; may reserve for future expansions. Previous eight candidates reserved for later: Harvester, Weaver, Pastry Chef, Fire Inspector, Quantum Engineer, Astrophysicist, Cyberneticist, Biotechnologist.
 
-### Validated test gene recipes (awaiting owner approval)
-Order-independent pairs, proposed single result per pair, unlocked genes reusable without consuming existing employed clones, discoveries persist in Gallery. Both former collisions have been repaired and the full recipe graph validated programmatically. Logical recipe quality and gameplay pacing still require owner review and playtesting. PG002 Secretary and PG001 Mayor are starter genes.
+### Approved test gene recipes (2026-12-18)
+Order-independent pairs, proposed single result per pair, unlocked genes reusable without consuming existing employed clones, discoveries persist in Gallery. Both former collisions have been repaired and the full recipe graph validated programmatically. Owner approved proceeding to decorations; validated recipe baseline accepted, gameplay pacing still requires playtesting. PG002 Secretary and PG001 Mayor are starter genes.
 
 | ID | Result | Gene A | Gene B |
 |---|---|---|---|
@@ -279,7 +279,34 @@ Arithmetic checks: 30 buildings, 193 slots, all 60 roster professions appear in 
 
 ## 8. Decorations, expansion and unresolved progression
 
-20+ decorative assets required; only preliminary happiness examples exist: Flower bed +1, Street lamp +1, Bench +1, Small tree +2, Sakura +3, Statue +3, Fountain +4, Playground +5, Community garden +6, Grand monument +8. Values/prices/footprints need balancing against capacity and 20% discount. Prior proposed expansion pricing 150,000 first, +35% each purchase is stale relative to the revised 50,000 starting balance; revisit affordability. Road price similarly TBD. Suggested repair issue types: plumbing, fuse, equipment, roof, ventilation, network, futuristic system/power cell; icons and applicable buildings TBD.
+### Initial 20-decoration roster — proposed for owner review (2026-12-18)
+
+Decorations consume actual footprint capacity and generate happiness only while placed. No employment, direct income or required road connections. Multiple copies allowed from start; instant placement, free movement and zero refund on removal are proposed. Base textures use existing approved asset materials. Population-only unlocks are proposed so decorations cannot block job discovery. Symmetric decorative objects may reuse one sprite if visually correct; asymmetric objects require true SW/SE directional art, not mirrors. Pricing and happiness are provisional. Higher happiness per tile for some modern/futuristic objects is a progression incentive; large monuments prioritize visual variety. All costs excluded from happiness discounts. The earlier grand monument +8 example is revised to +14 for a 9-tile footprint to improve its value.
+
+| ID | Decoration | Footprint | Base | Happiness | Coins | Population | Visual concept |
+|---|---|---|---|---:|---:|---:|---|
+| D01 | Flower Bed | 1x1 | grass | 1 | 500 | 2 | low flowers |
+| D02 | Park Bench | 1x1 | brick | 1 | 800 | 2 | wood and iron seating |
+| D03 | Street Lamp | 1x1 | concrete | 1 | 1200 | 4 | classic lamppost |
+| D04 | Small Tree | 1x1 | grass | 2 | 1800 | 4 | round green canopy |
+| D05 | Shrub Planter | 1x1 | brick | 2 | 2200 | 6 | trimmed shrub in planter |
+| D06 | Sakura Tree | 1x1 | grass | 3 | 8000 | 10 | pink blossoms |
+| D07 | Town Statue | 1x1 | brick | 3 | 12000 | 12 | stone civic statue |
+| D08 | Fountain | 2x2 | brick | 4 | 18000 | 14 | round water basin |
+| D09 | Playground | 2x2 | grass | 5 | 25000 | 16 | swings and slide |
+| D10 | Community Garden | 2x2 | grass | 6 | 35000 | 20 | raised flower and vegetable beds |
+| D11 | Modern Sculpture | 1x1 | concrete | 3 | 60000 | 24 | abstract metal artwork |
+| D12 | Park Clock | 1x1 | brick | 3 | 75000 | 28 | sleek freestanding clock |
+| D13 | Garden Pergola | 2x1 | grass | 4 | 95000 | 32 | shaded seating structure |
+| D14 | Reflecting Pool | 2x2 | concrete | 7 | 140000 | 40 | geometric shallow pool |
+| D15 | Pocket Park | 2x2 | grass | 8 | 200000 | 45 | trees, benches and path |
+| D16 | Neon Planter | 1x1 | concrete | 4 | 350000 | 60 | illuminated planter |
+| D17 | Solar Sculpture | 1x1 | concrete | 4 | 500000 | 70 | abstract photovoltaic sculpture |
+| D18 | Holographic Monument | 2x1 | concrete | 6 | 750000 | 90 | floating geometric hologram |
+| D19 | Levitation Fountain | 2x2 | concrete | 10 | 1200000 | 110 | floating droplets and illuminated basin |
+| D20 | Grand Monument | 3x3 | brick | 14 | 2000000 | 150 | futuristic civic landmark |
+
+Design groups: D01–05 foundation, D06–10 community, D11–15 urban/modern, D16–20 futuristic. The exact formula remains cap = 0.4 × deployable capacity and discount percent = min(20, 20 × placed happiness / cap). Each capacity expansion +10 raises happiness cap +4; at capacity 50, happiness 20 discounts 20%, at capacity 60 it discounts 16.67%. At capacity 30, a 12-happiness layout reaches 20% but consumes meaningful building space; verify early decoration prices do not make unlimited capacity/economic growth trivial. Prior proposed expansion pricing 150,000 first, +35% each purchase is stale relative to the revised 50,000 starting balance; revisit affordability. Road price similarly TBD. Suggested repair issue types: plumbing, fuse, equipment, roof, ventilation, network, futuristic system/power cell; icons and applicable buildings TBD.
 
 ## 9. Progress tracker and next work
 
@@ -289,20 +316,20 @@ Arithmetic checks: 30 buildings, 193 slots, all 60 roster professions appear in 
 | Three traditional house concepts | Approved and tracked; final directional exports pending |
 | Profession categories and roster | 60 test roster; public release targets 150 total; 90 additional jobs pending, assuming starters count |
 | Starter professions | Approved Mayor and Secretary |
-| Gene recipes | 58/58 validated unique test recipes, all 60 reachable; owner approval and gameplay testing pending |
+| Gene recipes | 58/58 unique recipes and all 60 reachable; owner approved proceeding, gameplay testing pending |
 | Housing | Approved 10 footprints/capacities, Lv.1–8 and resale rules; seven later-tier designs now specified; final artwork pending |
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
 | 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
-| 20+ decorations | Pending full roster, prices, happiness |
+| 20+ decorations | 20-design draft documented with footprint, happiness, price, population unlock and artwork notes; approval pending |
 | Creature collection and Gallery | Pending design |
 | Tutorial, balancing, implementation | Pending |
 | Godot/Android build and testing | Pending; no implementation or testing claimed |
 
 Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 test clone character designs; 150 planned for public release, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
-### Immediate next milestone: approve gene recipes, then decorations
-1. Review and approve the validated 58 test recipes (two collisions resolved). Preserve stable IDs for the planned 150-profession launch; confirm splicing transaction/UI rules.
-2. Complete 20+ decorations, creatures, Gallery and tutorial; verify startup has enough housing, jobs, capacity and coins.
+### Immediate next milestone: approve decorations, then creatures
+1. Review and approve the 20-decoration draft; preserve stable gene IDs for the planned 150-profession launch; refine splicing transaction/UI rules during implementation.
+2. Design creature collection, Gallery and tutorial; verify startup has enough housing, jobs, capacity and coins.
 3. Simulate early/mid/late economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize numerical balance in centralized configuration.
 4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI and Android performance testing with the 60-profession build.
 5. After test balance is validated, expand to 150 professions for public release: 90 additional original professions, recipes, compatible exact employment slots (new/revised buildings only with approval), character art, Gallery entries and regression tests. Rebalance the larger content set before publication.
@@ -320,3 +347,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Test vs public release scope revised:** owner specified 60 professions through testing and 150 at publication. Working assumption is that the two starters count toward both totals (58/148 discoveries); new content expansion is 90 jobs. Existing test roster and approved functional buildings unchanged. Plan data-driven expansion, recipes, employment, character assets and Gallery coverage after testing. No code/assets modified.
 
 - **2026-12-18 — Gene recipe graph validated:** repaired PG031 Accountant (Cashier+Cashier) and PG034 Electrician (Mechanic+Factory Worker); preserved all other 56 combinations. Programmatic check of 58 unordered pairs, unique outputs, 60/60 roster reachability from starters, topological order and absence of self-dependencies; max dependency depth 12. No artwork/game code modified and no gameplay playtest. Validated candidate awaits owner approval; next design phase is decorations and happiness.
+
+- **2026-12-18 — Gene phase accepted; decoration roster drafted:** owner confirmed proceeding to decorations. Documented 20 proposed decorations with footprints, materials, prices, unlock thresholds, happiness and concepts. Happiness rules retained; artwork and gameplay tests pending. No code or assets modified. Next: approve decoration roster, then design creature collection.
