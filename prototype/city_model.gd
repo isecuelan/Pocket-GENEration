@@ -491,6 +491,32 @@ func blank_error()->String:
  if clones.size()>=housing() or free_home()<0:return "Build another residence first."
  return ""
 
+func splice_available(job:String,partner:String="")->bool:
+ # Availability concerns only discovered ingredients and a valid recipe, not housing or ready blanks.
+ if not known.has(job):return false
+ if partner!="":return known.has(partner) and recipes.has(pair_key(job,partner))
+ for other in known:
+  if recipes.has(pair_key(job,other)):return true
+ return false
+
+func splice_categories()->Array:
+ var groups:Dictionary={}
+ for job in profession_categories:groups[profession_categories[job]]=true
+ var categories=groups.keys();categories.sort()
+ return categories
+
+func splice_category_jobs(category:String)->Array:
+ var jobs:Array=[]
+ for job in known:
+  if profession_category(job)==category:jobs.append(job)
+ jobs.sort()
+ return jobs
+
+func splice_category_available(category:String,partner:String="")->bool:
+ for job in splice_category_jobs(category):
+  if splice_available(job,partner):return true
+ return false
+
 func splice_preview(a:String,b:String)->Dictionary:
  # Unknown results are deliberately not exposed to the display.
  if not known.has(a) or not known.has(b):return {"status":"locked","job":"","error":"Discover both genes first."}

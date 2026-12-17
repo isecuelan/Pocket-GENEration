@@ -101,8 +101,9 @@ var tenant_icon:ImageTexture
 var house_upgrade_button:Button
 var house_remove_button:Button
 var house_confirm_remove:Button
-var gene_a:OptionButton
-var gene_b:OptionButton
+var gene_a:PanelContainer
+var gene_b:PanelContainer
+var lab_pickers:Array[Dictionary]=[]
 var lab_repro_gene:OptionButton
 var lab_selected_slot=-1
 var lab_back:Button
@@ -260,7 +261,7 @@ func _ui():
  _create_vacancy_panel()
 
 func _clear_sheet(kind:String,title:String):
- sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_repro_gene=null;lab_capsules.clear();lab_selected_slot=-1;lab_action=null;lab_repro_action=null
+ sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_repro_gene=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null;lab_repro_action=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
  workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_rotate=null;workplace_sell=null;workplace_sale_confirm=null
@@ -938,8 +939,8 @@ func _open_lab_splice(slot:int):
  if i<0 or i>=city.buildings.size() or city.buildings[i].kind!="Genesis Lab":return
  _clear_sheet("lab_splice","Splicing Table")
  selected=i;lab_selected_slot=slot
- sheet.position=Vector2(70,265);sheet.size=Vector2(400,430);sheet.set_deferred("size",Vector2(400,430))
- sheet_scroll.custom_minimum_size=Vector2(366,358)
+ sheet.position=Vector2(70,162);sheet.size=Vector2(400,636);sheet.set_deferred("size",Vector2(400,636))
+ sheet_scroll.custom_minimum_size=Vector2(366,564)
  lab_housing=_label(sheet_content,"",15,Color("d0e3d6"))
  var tabs=HBoxContainer.new();tabs.add_theme_constant_override("separation",6);sheet_content.add_child(tabs)
  lab_splice_tab=_button(tabs,"Splice",func():_set_lab_mode("splice"))
@@ -949,10 +950,11 @@ func _open_lab_splice(slot:int):
  lab_splice_view=VBoxContainer.new();sheet_content.add_child(lab_splice_view)
  var genes=HBoxContainer.new();genes.add_theme_constant_override("separation",6);lab_splice_view.add_child(genes)
  var left=VBoxContainer.new();left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;genes.add_child(left)
- _label(left,"Gene A",13,Color("b0cec0"));gene_a=_lab_selector(left)
+ _label(left,"Gene A",13,Color("b0cec0"));gene_a=_create_lab_picker(left,0)
  _label(genes,"+",20,Color("83e1eb"))
  var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;genes.add_child(right)
- _label(right,"Gene B",13,Color("b0cec0"));gene_b=_lab_selector(right)
+ _label(right,"Gene B",13,Color("b0cec0"));gene_b=_create_lab_picker(right,1)
+ _label(lab_splice_view,"Bright: compatible  •  Dim: unavailable",13,Color("b0cec0"))
  lab_preview=_label(lab_splice_view,"",18);lab_preview.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;lab_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  lab_preview.custom_minimum_size.y=48
  lab_action=_button(lab_splice_view,"Splice • 1 ready clone",_splice)
@@ -970,19 +972,78 @@ func _open_lab_splice(slot:int):
 func _lab_gene(selector:OptionButton)->String:
  return selector.get_item_text(selector.selected) if is_instance_valid(selector) and selector.selected>=0 else ""
 
+func _create_lab_picker(parent:Node,index:int)->PanelContainer:
+ var panel=PanelContainer.new()
+ panel.custom_minimum_size=Vector2(150,240);panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ var style=_style(Color("182f29"),Color("55766a"));style.content_margin_left=4;style.content_margin_right=4
+ panel.add_theme_stylebox_override("panel",style);parent.add_child(panel)
+ var content=VBoxContainer.new();content.add_theme_constant_override("separation",4);panel.add_child(content)
+ var back=_button(content,"‹ Categories",func():_lab_picker_back(index))
+ back.add_theme_font_size_override("font_size",12);back.custom_minimum_size.y=32
+ var scroll=ScrollContainer.new();scroll.custom_minimum_size.y=190;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;content.add_child(scroll)
+ var rows=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;rows.add_theme_constant_override("separation",4);scroll.add_child(rows)
+ lab_pickers.append({"panel":panel,"back":back,"scroll":scroll,"rows":rows,"category":"","selected":"","buttons":{}})
+ _render_lab_picker(index)
+ return panel
+
+func _lab_selected_gene(index:int)->String:
+ return lab_pickers[index].selected if index>=0 and index<lab_pickers.size() else ""
+
+func _lab_picker_back(index:int):
+ if sheet_kind!="lab_splice" or index>=lab_pickers.size():return
+ lab_pickers[index].category="";lab_pickers[index].selected=""
+ _render_lab_picker(index);_refresh_lab()
+
+func _lab_picker_category(index:int,category:String):
+ if sheet_kind!="lab_splice" or not city.splice_categories().has(category):return
+ lab_pickers[index].category=category;lab_pickers[index].selected=""
+ _render_lab_picker(index);_refresh_lab()
+
+func _lab_picker_choose(index:int,job:String):
+ if sheet_kind!="lab_splice" or not city.known.has(job) or city.profession_category(job)!=lab_pickers[index].category:return
+ lab_pickers[index].selected=job
+ _render_lab_picker(index);_refresh_lab()
+
+func _render_lab_picker(index:int):
+ var picker=lab_pickers[index]
+ for child in picker.rows.get_children():picker.rows.remove_child(child);child.queue_free()
+ picker.buttons.clear();picker.scroll.scroll_vertical=0
+ picker.back.visible=picker.category!=""
+ if picker.selected!="":
+  var chosen=_button(picker.rows,picker.selected,func():_lab_picker_back(index))
+  chosen.custom_minimum_size.y=60;chosen.clip_text=true;chosen.tooltip_text=picker.selected
+  chosen.add_theme_font_size_override("font_size",14)
+  picker.buttons[picker.selected]=chosen
+  _label(picker.rows,"Tap to change",12,Color("b0cec0"))
+  return
+ var entries:Array=city.splice_categories() if picker.category=="" else city.splice_category_jobs(picker.category)
+ if entries.is_empty():
+  var message=_label(picker.rows,"No discovered professions",13,Color("919e96"));message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ for item in entries:
+  var button=_button(picker.rows,item,func():_lab_picker_category(index,item) if picker.category=="" else _lab_picker_choose(index,item))
+  button.custom_minimum_size.y=36;button.clip_text=true;button.tooltip_text=item;button.add_theme_font_size_override("font_size",13)
+  picker.buttons[item]=button
+ _update_lab_hints()
+
+func _update_lab_hints():
+ for index in range(lab_pickers.size()):
+  var picker=lab_pickers[index];var partner=_lab_selected_gene(1-index)
+  for item in picker.buttons:
+   var available=city.splice_category_available(item,partner) if picker.category=="" else city.splice_available(item,partner)
+   var button:Button=picker.buttons[item]
+   button.modulate=Color("bde5a2") if available else Color("788681")
+   button.accessibility_name=item+(" — compatible splice available" if available else " — no compatible splice")
+
 func _refresh_genes():
- if not is_instance_valid(gene_a) or not is_instance_valid(gene_b):return
- var selectors=[gene_a,gene_b,lab_repro_gene]
- var defaults=["Mayor","Secretary","Mayor"]
- for i in range(selectors.size()):
-  var selector:OptionButton=selectors[i]
-  var old=_lab_gene(selector)
-  if old=="":old=defaults[i]
-  selector.clear()
-  var jobs=city.known.keys();jobs.sort()
-  for job in jobs:
-   selector.add_item(job)
-   if job==old:selector.select(selector.item_count-1)
+ if not is_instance_valid(lab_repro_gene):return
+ var old=_lab_gene(lab_repro_gene)
+ if old=="":old="Mayor"
+ lab_repro_gene.clear()
+ var jobs=city.known.keys();jobs.sort()
+ for job in jobs:
+  lab_repro_gene.add_item(job)
+  if job==old:lab_repro_gene.select(lab_repro_gene.item_count-1)
 
 func _set_lab_mode(value:String):
  lab_mode=value;lab_splice_view.visible=value=="splice";lab_repro_view.visible=value=="reproduce"
@@ -1009,8 +1070,12 @@ func _refresh_lab():
   return
  if sheet_kind!="lab_splice":return
  lab_housing.text="Housing %d/%d  •  Professions %d/60"%[city.clones.size(),city.housing(),city.known.size()]
- var preview=city.splice_preview(_lab_gene(gene_a),_lab_gene(gene_b))
- if preview.status=="new":lab_preview.text="???  •  Undiscovered profession"
+ _update_lab_hints()
+ var a=_lab_selected_gene(0);var b=_lab_selected_gene(1)
+ var preview=city.splice_preview(a,b)
+ if a=="" or b=="":preview={"status":"unselected","job":"","error":"Select two professions."}
+ if preview.status=="unselected":lab_preview.text="Select two professions"
+ elif preview.status=="new":lab_preview.text="???  •  Undiscovered profession"
  elif preview.status=="known":lab_preview.text=preview.job+"  •  Discovered"
  else:lab_preview.text="No compatible combination"
  lab_action.disabled=preview.error!="" or not _valid_lab_selection()
@@ -1034,7 +1099,7 @@ func _finish_lab_action(result:String,before:int):
 func _splice():
  if not _valid_lab_selection():return
  var before=city.ready_count
- var r=city.splice(_lab_gene(gene_a),_lab_gene(gene_b))
+ var r=city.splice(_lab_selected_gene(0),_lab_selected_gene(1))
  _finish_lab_action(r,before)
 func _reproduce():
  if not _valid_lab_selection():return

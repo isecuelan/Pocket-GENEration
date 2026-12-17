@@ -214,5 +214,13 @@ func _initialize():
  threshold.ready_count=3;threshold.remaining=0
  check(threshold.clones.size()==9 and threshold.clone_seconds()==30,"nine-clone timer starts at 30s")
  check(threshold.reproduce("Mayor")=="Produced Mayor!" and threshold.clones.size()==10 and threshold.remaining==60,"restarted generation uses updated population tier")
+ var hints=Model.new()
+ check(hints.splice_categories().size()==17 and hints.splice_category_jobs("Administration")==["Mayor","Secretary"],"categories derived from roster and only discovered jobs returned")
+ check(hints.splice_category_available("Administration") and not hints.splice_category_available("Maintenance"),"initial category availability reflects known genes")
+ check(hints.splice_available("Mayor","Mayor") and hints.splice_available("Secretary","Mayor") and not hints.splice_available("Builder"),"same-gene and ordered-independent recipe availability without housing or blanks")
+ hints.known["Merchant"]=true
+ check(hints.splice_category_available("Business") and hints.splice_available("Merchant","Secretary") and not hints.splice_available("Merchant","Mayor"),"newly discovered ingredient unlocks real partner hints")
+ check(not hints.splice_category_available("Business","Merchant") and not hints.splice_available("Merchant","Merchant"),"no false positives for incompatible recipe")
+ check(not hints.splice_available("Cashier","Merchant") and hints.splice_category_jobs("Business")==["Merchant"],"undiscovered input cannot become selectable")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)
