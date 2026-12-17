@@ -128,7 +128,12 @@ func run():
  ui.tenant_cards[0].pressed.emit()
  check(ui.chosen_tenant==0 and ui.sheet_kind=="residential" and ui.tenant_detail.visible,"tenant opens details over residential popup")
  await process_frame
- check(ui.tenant_detail.size.x<ui.sheet.size.x and ui.tenant_detail.get_global_rect().end.y<907 and ui.detail_back_button.get_global_rect().end.y<=ui.tenant_detail.get_global_rect().end.y,"tenant overlay is compact with back inside bounds")
+ check(ui.tenant_detail.size.x==ui.sheet.size.x and ui.tenant_detail.size.x>ui.tenant_detail.size.y and ui.tenant_detail.get_global_rect().end.y<907 and ui.detail_back_button.get_global_rect().end.y<=ui.tenant_detail.get_global_rect().end.y,"landscape detail matches residence width with back inside bounds")
+ check(ui.detail_dim.visible and ui.detail_dim.color.a>0.0 and ui.detail_dim.color.a<0.5 and ui.detail_dim.size.is_equal_approx(Vector2(540,960)) and ui.detail_dim.mouse_filter==Control.MOUSE_FILTER_STOP and ui.detail_dim.get_index()<ui.tenant_detail.get_index(),"full-screen light dimmer sits behind detail and blocks background taps")
+ var dim_move=InputEventMouseMotion.new();dim_move.position=Vector2(20,420);root.push_input(dim_move)
+ var dim_down=InputEventMouseButton.new();dim_down.position=dim_move.position;dim_down.button_index=MOUSE_BUTTON_LEFT;dim_down.pressed=true;root.push_input(dim_down)
+ var dim_up=InputEventMouseButton.new();dim_up.position=dim_move.position;dim_up.button_index=MOUSE_BUTTON_LEFT;root.push_input(dim_up)
+ check(root.gui_get_hovered_control()==ui.detail_dim and ui.tenant_detail.visible and ui.sheet_kind=="residential","actual background click is intercepted by dimmer")
  check(ui.detail_name.text==ui.city.tenant_name(0) and ui.detail_profession.text=="Mayor · Administration" and ui.detail_workplace.text=="Workplace: Town Hall","detail displays name category profession and workplace")
  check(ui.detail_earnings.text=="5 (+1) coins/sec" and ui.detail_bonus.text.contains("Home +1"),"detail shows exact base and upgrade bonus")
  check(ui.detail_edit_button.disabled and ui.detail_rename_hint.text.contains("Civil Registry"),"rename locked until completed Civil Registry")
@@ -137,11 +142,12 @@ func run():
  # Simulate future registry completion without adding unapproved building specs.
  ui.city.name_edit_unlocked=true;ui._refresh_tenant_detail()
  ui.detail_edit_button.pressed.emit()
- check(ui.detail_edit_row.visible,"name editing opens after configured unlock")
+ await process_frame
+ check(ui.detail_edit_row.visible and ui.tenant_detail.size.x==400 and ui.tenant_detail.size.y<400,"name editing remains landscape after configured unlock")
  ui.detail_name_input.text="Ari Pocket";ui.detail_save_button.pressed.emit()
  check(ui.city.tenant_name(0)=="Ari Pocket" and ui.detail_name.text=="Ari Pocket" and ui.tenant_cards[0].text.contains("Ari Pocket"),"name edit persists in clone and card")
  ui.detail_back_button.pressed.emit()
- check(not ui.tenant_detail.visible and ui.chosen_tenant==0 and ui.sheet.visible,"back closes only detail while preserving selection")
+ check(not ui.tenant_detail.visible and not ui.detail_dim.visible and ui.chosen_tenant==0 and ui.sheet.visible,"back closes detail and clears dim while preserving selection")
  ui.house_move_button.pressed.emit()
  check(ui.mode=="Move tenant" and not ui.sheet.visible and ui._vacant_houses()==[3] and ui.cancel_button.visible,"move action closes house and identifies only eligible vacancy")
  ui._map_click(ui.center(Vector2i(1,2)))

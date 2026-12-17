@@ -51,6 +51,7 @@ var shuttle_button:Button
 var transfer_clone=-1
 var chosen_tenant=-1
 var tenant_detail:PanelContainer
+var detail_dim:ColorRect
 var detail_clone=-1
 var detail_name:Label
 var detail_profession:Label
@@ -420,41 +421,53 @@ func _select_tenant(j:int):
  _open_tenant_detail(j)
 
 func _create_tenant_detail():
+ # A lightly dimmed modal layer covers the entire logical viewport; the map and
+ # residence popup remain visible beneath it but cannot receive accidental taps.
+ detail_dim=ColorRect.new();detail_dim.color=Color(0,0,0,0.30);detail_dim.mouse_filter=Control.MOUSE_FILTER_STOP
+ add_child(detail_dim);detail_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);detail_dim.hide()
  tenant_detail=PanelContainer.new();tenant_detail.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12))
- add_child(tenant_detail);tenant_detail.position=Vector2(100,290);tenant_detail.size=Vector2(340,350)
- var col=VBoxContainer.new();col.add_theme_constant_override("separation",7);tenant_detail.add_child(col)
- var art=TextureRect.new();art.texture=tenant_icon;art.custom_minimum_size=Vector2(76,82);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;col.add_child(art)
- var row=HBoxContainer.new();col.add_child(row)
- detail_name=_label(row,"",21);detail_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;detail_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ add_child(tenant_detail);tenant_detail.position=Vector2(70,345);tenant_detail.size=Vector2(HOUSE_POPUP_SIZE.x,270)
+ var col=VBoxContainer.new();col.add_theme_constant_override("separation",8);tenant_detail.add_child(col)
+ var body=HBoxContainer.new();body.add_theme_constant_override("separation",12);col.add_child(body)
+ var art=TextureRect.new();art.texture=tenant_icon;art.custom_minimum_size=Vector2(104,104);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;body.add_child(art)
+ var details=VBoxContainer.new();details.size_flags_horizontal=Control.SIZE_EXPAND_FILL;details.add_theme_constant_override("separation",5);body.add_child(details)
+ var row=HBoxContainer.new();details.add_child(row)
+ detail_name=_label(row,"",19);detail_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_name.clip_text=true;detail_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
  detail_edit_button=_house_icon(row,"Edit tenant name","<path d='M4 16l-1 5 5-1L21 7l-4-4zM14 6l4 4'/>",_begin_name_edit)
- detail_rename_hint=_label(col,"",13,Color("a8b8aa"));detail_rename_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- detail_rename_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- detail_edit_row=HBoxContainer.new();col.add_child(detail_edit_row)
+ detail_rename_hint=_label(details,"",12,Color("a8b8aa"));detail_rename_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail_edit_row=HBoxContainer.new();details.add_child(detail_edit_row)
  detail_name_input=LineEdit.new();detail_name_input.max_length=32;detail_name_input.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_edit_row.add_child(detail_name_input)
  detail_save_button=_button(detail_edit_row,"Save",_save_tenant_name)
  detail_name_input.text_submitted.connect(func(_text):_save_tenant_name())
  detail_edit_row.hide()
- col.add_child(HSeparator.new())
- detail_profession=_label(col,"",16);detail_profession.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- detail_workplace=_label(col,"",16);detail_workplace.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- detail_earnings=_label(col,"",20,Color("f8db94"))
- detail_bonus=_label(col,"",13,Color("bde5a2"));detail_bonus.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ details.add_child(HSeparator.new())
+ detail_profession=_label(details,"",15);detail_profession.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail_workplace=_label(details,"",15);detail_workplace.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail_earnings=_label(details,"",19,Color("f8db94"))
+ detail_bonus=_label(details,"",12,Color("bde5a2"));detail_bonus.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  detail_back_button=_button(col,"Back",_close_tenant_detail)
  tenant_detail.hide()
+
+func _resize_tenant_detail():
+ if not is_instance_valid(tenant_detail) or not tenant_detail.visible:return
+ var height=320.0 if detail_edit_row.visible else 270.0
+ tenant_detail.size=Vector2(HOUSE_POPUP_SIZE.x,height)
+ tenant_detail.set_deferred("size",Vector2(HOUSE_POPUP_SIZE.x,height))
+ tenant_detail.position=Vector2(HOUSE_POPUP_POSITION.x,(960-height)/2)
 
 func _open_tenant_detail(j:int):
  if j<0 or j>=city.clones.size():return
  detail_clone=j;detail_edit_row.hide()
- tenant_detail.show();_refresh_tenant_detail()
+ detail_dim.show();tenant_detail.show();_refresh_tenant_detail();_resize_tenant_detail()
 
 func _close_tenant_detail():
  if not is_instance_valid(tenant_detail):return
- tenant_detail.hide();detail_edit_row.hide();detail_clone=-1
+ tenant_detail.hide();detail_dim.hide();detail_edit_row.hide();detail_clone=-1
 
 func _begin_name_edit():
  if not city.rename_unlocked() or detail_clone<0:return
  detail_name_input.text=city.tenant_name(detail_clone)
- detail_edit_row.show();detail_name_input.grab_focus();detail_name_input.select_all()
+ detail_edit_row.show();detail_name_input.grab_focus();detail_name_input.select_all();_resize_tenant_detail()
 
 func _save_tenant_name():
  if detail_clone<0:return
@@ -462,7 +475,7 @@ func _save_tenant_name():
  if err!="":detail_rename_hint.text=err;detail_rename_hint.show();return
  detail_edit_row.hide()
  if sheet_kind=="residential":_populate_resident_cards()
- _refresh_tenant_detail()
+ _refresh_tenant_detail();_resize_tenant_detail()
 
 func _rate_text(value:float)->String:
  return str(roundi(value)) if is_equal_approx(value,roundf(value)) else ("%.2f"%value).rstrip("0").rstrip(".")
