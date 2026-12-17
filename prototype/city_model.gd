@@ -5,12 +5,10 @@ const SIZE = 8 # initial side length
 const MAX_MAP_SIZE=64
 const SHUTTLE_CAPACITY=6
 const NAME_UNLOCK_BUILDING="Civil Registry"
+const DUPLICATE_UNLOCK_BUILDING="Engineering Center"
 # Approved duration range; individual timings are owner-delegated trial balancing values.
-const WORK_SECONDS={"Town Hall":300,"Construction Office":180,"Farm":900,"General Store":480,"Workshop":600,"Bakery":720,
- "Restaurant":600,"Medical Clinic":480,"School":900,"Marketplace":720,"Beauty Salon":300,"Post Office":600,
- "Police Station":900,"Fire Station":900,"Bank":900,"Textile Factory":1800,"Power Station":3600,"Shopping Mall":1200,
- "Hospital":1800,"University":1800,"Engineering Center":2700,"Media Center":900,"Game Development Studio":1800,"Sports Complex":1200,
- "Robotics Factory":3600,"AI Research Center":5400,"Observatory":7200,"Bioengineering Institute":5400,"Aerospace Center":7200,"Spaceport":10800}
+const Catalog=preload("res://building_catalog.gd")
+const WORK_SECONDS=Catalog.WORK_SECONDS
 const OFFLINE_RATE=0.7
 const WORKPLACE_REFUND_RATE=0.5
 const FIRST_NAMES=["Ari","Alex","Amara","Asa","Ava","Bea","Cai","Cora","Dara","Eli","Emi","Ira","Isla","Jules","Kai","Lina","Luca","Mika","Mira","Niko","Nova","Ren","Rin","Sam","Tala","Theo","Yara","Zia"]
@@ -18,45 +16,7 @@ const LAST_NAMES=["Aster","Bello","Cedar","Cruz","Dawn","Eden","Ferrer","Flores"
 const BASIC_UPGRADE_COSTS=[3000,6000,12000,24000,48000,96000,192000] # provisional documented balance values
 const DIRS = [Vector2i(-1,0), Vector2i(0,-1), Vector2i(1,0), Vector2i(0,1)] # NW NE SE SW
 const ROAD_FILES = {5:"01_NW_SE",10:"02_NE_SW",9:"03_NW_SW",3:"04_NW_NE",6:"05_NE_SE",12:"06_SW_SE",13:"07_NW_SE_SW",7:"08_NW_NE_SE",11:"09_NW_NE_SW",14:"10_NE_SE_SW",15:"11_ALL"}
-const SPECS = {
- "Town Hall":{"size":Vector2i(2,2),"base":"concrete","cost":15000,"time":60,"job":"Mayor","pop":2,"slots":{"Mayor":[1,5],"Secretary":[2,3],"Janitor":[1,2]}},
- "Genesis Lab":{"size":Vector2i(2,2),"base":"concrete","cost":0,"time":0,"job":"","pop":2,"slots":{}},
- "Basic Residence":{"size":Vector2i(1,1),"base":"grass","cost":5000,"time":30,"job":"","pop":2,"beds":2,"slots":{}},
- "Family Residence":{"size":Vector2i(2,1),"base":"grass","cost":12000,"time":60,"job":"","pop":10,"beds":4,"slots":{},"upgrade_mult":2},
- "Luxury Residence":{"size":Vector2i(2,2),"base":"grass","cost":22000,"time":90,"job":"","pop":30,"beds":6,"slots":{},"upgrade_mult":3,"vee":true},
- "Modern Residence":{"size":Vector2i(1,1),"base":"grass","cost":75000,"time":120,"job":"","pop":50,"beds":3,"slots":{},"upgrade_mult":5},
- "Modern Family Residence":{"size":Vector2i(2,1),"base":"grass","cost":180000,"time":180,"job":"","pop":80,"beds":5,"slots":{},"upgrade_mult":10},
- "Modern Luxury Residence":{"size":Vector2i(2,2),"base":"grass","cost":350000,"time":240,"job":"","pop":120,"beds":7,"slots":{},"upgrade_mult":15,"vee":true},
- "Neo Residence":{"size":Vector2i(1,1),"base":"grass","cost":750000,"time":300,"job":"","pop":150,"beds":4,"slots":{},"upgrade_mult":10},
- "Neo Family Residence":{"size":Vector2i(2,1),"base":"grass","cost":1500000,"time":420,"job":"","pop":180,"beds":6,"slots":{},"upgrade_mult":20},
- "Neo Luxury Residence":{"size":Vector2i(2,2),"base":"grass","cost":2500000,"time":540,"job":"","pop":220,"beds":8,"slots":{},"upgrade_mult":30,"vee":true},
- "Neo Residential Complex":{"size":Vector2i(2,2),"base":"grass","cost":4000000,"time":600,"job":"","pop":250,"beds":10,"slots":{},"upgrade_mult":40},
- "Construction Office":{"size":Vector2i(2,1),"base":"dirt","cost":5000,"time":30,"job":"Builder","pop":2,"slots":{"Builder":[2,3],"Carpenter":[1,4],"Secretary":[1,4]}},
- "Farm":{"size":Vector2i(3,3),"base":"dirt","cost":7500,"time":60,"job":"Farmer","pop":4,"slots":{"Farmer":[4,4],"Driver":[1,5]}},
- "General Store":{"size":Vector2i(1,1),"base":"brick","cost":10000,"time":60,"job":"Merchant","pop":4,"slots":{"Merchant":[1,5],"Cashier":[1,4],"Stock Clerk":[1,3]}},
- "Workshop":{"size":Vector2i(2,1),"base":"concrete","cost":15000,"time":120,"job":"Mechanic","pop":6,"slots":{"Mechanic":[2,6],"Carpenter":[1,5],"Plumber":[1,5],"Technician":[1,6]}},
- "Bakery":{"size":Vector2i(1,1),"base":"brick","cost":20000,"time":180,"job":"Baker","pop":8,"slots":{"Baker":[2,5],"Cashier":[1,4]}},
- "Flower Bed":{"id":"D01","size":Vector2i(1,1),"base":"grass","cost":500,"time":0,"job":"","pop":2,"slots":{},"happiness":1},
- "Park Bench":{"id":"D02","size":Vector2i(1,1),"base":"brick","cost":800,"time":0,"job":"","pop":2,"slots":{},"happiness":1},
- "Street Lamp":{"id":"D03","size":Vector2i(1,1),"base":"concrete","cost":1200,"time":0,"job":"","pop":4,"slots":{},"happiness":1},
- "Small Tree":{"id":"D04","size":Vector2i(1,1),"base":"grass","cost":1800,"time":0,"job":"","pop":4,"slots":{},"happiness":2},
- "Shrub Planter":{"id":"D05","size":Vector2i(1,1),"base":"brick","cost":2200,"time":0,"job":"","pop":6,"slots":{},"happiness":2},
- "Sakura Tree":{"id":"D06","size":Vector2i(1,1),"base":"grass","cost":8000,"time":0,"job":"","pop":10,"slots":{},"happiness":3},
- "Town Statue":{"id":"D07","size":Vector2i(1,1),"base":"brick","cost":12000,"time":0,"job":"","pop":12,"slots":{},"happiness":3},
- "Fountain":{"id":"D08","size":Vector2i(2,2),"base":"brick","cost":18000,"time":0,"job":"","pop":14,"slots":{},"happiness":4},
- "Playground":{"id":"D09","size":Vector2i(2,2),"base":"grass","cost":25000,"time":0,"job":"","pop":16,"slots":{},"happiness":5},
- "Community Garden":{"id":"D10","size":Vector2i(2,2),"base":"grass","cost":35000,"time":0,"job":"","pop":20,"slots":{},"happiness":6},
- "Modern Sculpture":{"id":"D11","size":Vector2i(1,1),"base":"concrete","cost":60000,"time":0,"job":"","pop":24,"slots":{},"happiness":3},
- "Park Clock":{"id":"D12","size":Vector2i(1,1),"base":"brick","cost":75000,"time":0,"job":"","pop":28,"slots":{},"happiness":3},
- "Garden Pergola":{"id":"D13","size":Vector2i(2,1),"base":"grass","cost":95000,"time":0,"job":"","pop":32,"slots":{},"happiness":4},
- "Reflecting Pool":{"id":"D14","size":Vector2i(2,2),"base":"concrete","cost":140000,"time":0,"job":"","pop":40,"slots":{},"happiness":7},
- "Pocket Park":{"id":"D15","size":Vector2i(2,2),"base":"grass","cost":200000,"time":0,"job":"","pop":45,"slots":{},"happiness":8},
- "Neon Planter":{"id":"D16","size":Vector2i(1,1),"base":"concrete","cost":350000,"time":0,"job":"","pop":60,"slots":{},"happiness":4},
- "Solar Sculpture":{"id":"D17","size":Vector2i(1,1),"base":"concrete","cost":500000,"time":0,"job":"","pop":70,"slots":{},"happiness":4},
- "Holographic Monument":{"id":"D18","size":Vector2i(2,1),"base":"concrete","cost":750000,"time":0,"job":"","pop":90,"slots":{},"happiness":6},
- "Levitation Fountain":{"id":"D19","size":Vector2i(2,2),"base":"concrete","cost":1200000,"time":0,"job":"","pop":110,"slots":{},"happiness":10},
- "Grand Monument":{"id":"D20","size":Vector2i(3,3),"base":"brick","cost":2000000,"time":0,"job":"","pop":150,"slots":{},"happiness":14}
-}
+const SPECS = Catalog.SPECS
 var coins:float = 50000.0
 var capacity:int = 30
 var roads:Dictionary = {}
@@ -78,6 +38,7 @@ var exchange_transactions:Dictionary={}
 var profession_categories:Dictionary={}
 var name_rng=RandomNumberGenerator.new()
 var name_edit_unlocked=false
+var duplicate_unlocked:bool=false
 var ready_count:int = 0
 var remaining:float = 30.0
 var roads_unlocked:bool = false
@@ -178,6 +139,8 @@ func _add(kind:String,p:Vector2i,face:int,done:bool)->void:
  if not SPECS[kind].slots.is_empty():b.work_left=float(WORK_SECONDS.get(kind,3600))
  if SPECS[kind].has("beds"):b.merge({"level":1,"upgrade_spent":0})
  buildings.append(b)
+ if done and kind==DUPLICATE_UNLOCK_BUILDING:duplicate_unlocked=true
+ if done and kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
 
 func is_residence(i:int)->bool:
  return i>=0 and i<buildings.size() and SPECS[buildings[i].kind].has("beds")
@@ -339,9 +302,9 @@ func build_unlock_error(kind:String)->String:
  var spec=SPECS[kind]
  if spec.job!="" and not known.has(spec.job): return "Discover "+spec.job+" first."
  if clones.size()<spec.pop: return "Population required: "+str(spec.pop)
- if not spec.has("beds") and not is_decoration_kind(kind):
+ if not spec.has("beds") and not is_decoration_kind(kind) and (not duplicate_unlocked or spec.get("utility",false)):
   for b in buildings:
-   if b.kind==kind: return "Only one copy in this prototype."
+   if b.kind==kind: return "Only one copy of Civil Registry." if spec.get("utility",false) else "Complete Engineering Center to unlock duplicates."
  return ""
 
 func placement_error(kind:String,p:Vector2i,face:int)->String:
@@ -432,6 +395,19 @@ func employment_error(j:int,i:int)->String:
  if slot_count(i,c.job)>=slots[c.job][0]:return "No vacancy."
  return ""
 
+func workplace_slot_total(kind:String)->int:
+ var total=0
+ for entry in SPECS[kind].slots.values():total+=int(entry[0])
+ return total
+
+func workplace_label(i:int,copies:int=-1)->String:
+ var b=buildings[i]
+ if copies<0:
+  copies=0
+  for other in buildings:
+   if other.kind==b.kind:copies+=1
+ return b.kind+(" (%d,%d)"%[b.pos.x+1,b.pos.y+1] if copies>1 else "")
+
 func employment_options(j:int)->Array[Dictionary]:
  var result:Array[Dictionary]=[]
  if j<0 or j>=clones.size():return result
@@ -439,7 +415,7 @@ func employment_options(j:int)->Array[Dictionary]:
  for i in range(buildings.size()):
   var b=buildings[i];var slots=SPECS[b.kind].slots
   if not slots.has(job):continue
-  result.append({"building":i,"name":b.kind,"vacant":int(slots[job][0])-slot_count(i,job),"rate":slots[job][1],"error":employment_error(j,i)})
+  result.append({"building":i,"name":b.kind,"location":workplace_label(i).trim_prefix(b.kind),"vacant":int(slots[job][0])-slot_count(i,job),"rate":slots[job][1],"error":employment_error(j,i)})
  return result
 
 func apply_or_transfer(j:int,i:int)->String:
@@ -469,7 +445,7 @@ func unassign_one(i:int)->String:
  return "No assigned staff."
 
 func rotate_workplace(i:int)->String:
- if i<0 or i>=buildings.size() or SPECS[buildings[i].kind].slots.is_empty():return "Select a workplace."
+ if i<0 or i>=buildings.size() or (SPECS[buildings[i].kind].slots.is_empty() and not SPECS[buildings[i].kind].get("utility",false)):return "Select a workplace."
  var b=buildings[i]
  if b.remaining>0:return "Construction is in progress."
  var face:int=2 if b.face==3 else 3
@@ -487,7 +463,7 @@ func rotate_workplace(i:int)->String:
 func workplace_sale_error(i:int)->String:
  if i<0 or i>=buildings.size():return "Select a workplace."
  var b=buildings[i]
- if b.kind in ["Town Hall","Genesis Lab"] or SPECS[b.kind].slots.is_empty():return "Starting building cannot be sold."
+ if b.kind in ["Town Hall","Genesis Lab"] or (SPECS[b.kind].slots.is_empty() and not SPECS[b.kind].get("utility",false)):return "Starting building cannot be sold."
  if b.remaining>0:return "Construction is in progress."
  for c in clones:
   if c.building==i:return "All workers must resign before sale."
@@ -617,6 +593,7 @@ func _advance_construction(step:float):
    b.remaining=maxf(0.0,b.remaining-step)
    if b.remaining==0 and b.kind=="Construction Office":roads_unlocked=true
    if b.remaining==0 and b.kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
+   if b.remaining==0 and b.kind==DUPLICATE_UNLOCK_BUILDING:duplicate_unlocked=true
 
 func _advance_blanks(step:float):
  while ready_count<3 and step>=remaining:

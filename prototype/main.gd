@@ -1,7 +1,7 @@
 extends Control
 const Model=preload("res://city_model.gd")
 const SaveStore=preload("res://save_store.gd")
-const BUILD_OPTIONS=["Basic Residence","Construction Office","Farm","General Store","Workshop","Bakery","Grass","Plains","New road"]
+const BUILD_OPTIONS=["Grass","Plains","New road"]
 const TERRAIN_OPTIONS=["Grass","Plains","New road"]
 const NO_TILE=Vector2i(-1,-1)
 var city=Model.new()
@@ -349,7 +349,7 @@ func _set_build_category(category:String):
  build_cards.clear()
  var options=BUILD_OPTIONS.duplicate()
  for kind in Model.SPECS:
-  if Model.is_decoration_kind(kind) or (Model.SPECS[kind].has("beds") and kind not in options):options.append(kind)
+  if kind not in ["Town Hall","Genesis Lab"]:options.append(kind)
  for kind in options:
   var group="Terrain" if kind in TERRAIN_OPTIONS else ("Decorations" if Model.is_decoration_kind(kind) else ("Residential" if Model.SPECS[kind].has("beds") else "Workplaces"))
   if category!=group:continue
@@ -357,6 +357,7 @@ func _set_build_category(category:String):
   b.custom_minimum_size=Vector2(230,88);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   b.add_theme_font_size_override("font_size",15)
   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+  b.clip_text=true
   b.accessibility_name=kind
   build_cards[kind]=b
  _refresh_build_cards()
@@ -391,8 +392,12 @@ func _refresh_build_cards():
    var detail="3-tile ∧" if kind not in TERRAIN_OPTIONS and Model.SPECS[kind].get("vee",false) else "%d×%d"%[footprint.x,footprint.y]
    if kind not in TERRAIN_OPTIONS and Model.SPECS[kind].has("beds"):detail+=" · %d residents"%Model.SPECS[kind].beds
    if Model.is_decoration_kind(kind):detail+="\n+%d happiness"%Model.SPECS[kind].happiness
+   if kind not in TERRAIN_OPTIONS and Model.SPECS[kind].has("stage"):detail+=" · %d jobs"%city.workplace_slot_total(kind)
    b.text="%s\n%s coins · %s"%["Road" if kind=="New road" else kind,_format(_price(kind)),detail]
    b.tooltip_text="" if affordable else "Not enough coins"
+   if affordable and kind not in TERRAIN_OPTIONS and Model.SPECS[kind].has("stage"):
+    b.tooltip_text="Build: "+_lab_time(Model.SPECS[kind].time)+" · Work: "+_lab_time(Model.WORK_SECONDS[kind])
+   elif affordable and kind==Model.NAME_UNLOCK_BUILDING:b.tooltip_text="Unlock tenant name editing when completed"
   b.add_theme_stylebox_override("disabled",_style(Color("202e28") if locked else Color("16201c"),Color("34433c")))
   b.add_theme_color_override("font_disabled_color",Color("78817a"))
   b.add_theme_color_override("icon_disabled_color",Color.WHITE)
@@ -460,7 +465,7 @@ func _tenant_card(parent:Node,j:int)->Button:
  b.add_theme_constant_override("icon_max_width",18)
  if j>=0:
   var c=city.clones[j];b.icon=tenant_icon
-  var work="In shuttle" if c.home==-1 else (city.buildings[c.building].kind if c.building>=0 else "Unemployed")
+  var work="In shuttle" if c.home==-1 else (city.workplace_label(c.building) if c.building>=0 else "Unemployed")
   b.text=city.tenant_name(j)+"\n"+c.job
   b.accessibility_name=city.tenant_name(j)+" — "+c.job+" — "+work+" — details"
   b.toggle_mode=true;b.set_pressed_no_signal(chosen_tenant==j);b.set_meta("tenant_index",j)
@@ -593,7 +598,7 @@ func _refresh_tenant_detail():
  elif not detail_edit_row.visible:detail_rename_hint.text=""
  detail_profession.text=c.job+" · "+city.profession_category(c.job)
  detail_status.text="Employed" if c.building>=0 else "Unemployed"
- detail_workplace.text="Workplace: "+(city.buildings[c.building].kind if c.building>=0 and c.building<city.buildings.size() else "Unemployed")
+ detail_workplace.text="Workplace: "+(city.workplace_label(c.building) if c.building>=0 and c.building<city.buildings.size() else "Unemployed")
  detail_earnings.text="%s (+%s) coins/sec"%[_rate_text(wage.base),_rate_text(wage.housing+wage.full_staff)]
  detail_bonus.text="Home +%s · Fully staffed +%s"%[_rate_text(wage.housing),_rate_text(wage.full_staff)]
 
@@ -632,7 +637,7 @@ func _refresh_vacancies():
  for item in city.employment_options(vacancy_clone):
   if not vacancy_buttons.has(item.building):continue
   var b:Button=vacancy_buttons[item.building]
-  b.text="%s · %d vacant · %s coins/sec\n%s"%[item.name,item.vacant,_rate_text(item.rate),action if item.error=="" else item.error]
+  b.text="%s%s · %d vacant · %s coins/sec\n%s"%[item.name,item.location,item.vacant,_rate_text(item.rate),action if item.error=="" else item.error]
   b.disabled=item.error!=""
 
 func _close_vacancy():
@@ -824,7 +829,7 @@ func _open_workplace(i:int):
  if b.kind=="Genesis Lab":
   _open_lab(i);return
  _clear_sheet("workplace",b.kind)
- workplace_title.text=b.kind
+ workplace_title.text=b.kind;workplace_title.tooltip_text=city.workplace_label(i)
  workplace_timer=_button(sheet_content,"",_restart_selected_work)
  workplace_timer.add_theme_font_size_override("font_size",14)
  var slots=Model.SPECS[b.kind].slots
@@ -920,11 +925,13 @@ func _refresh_workplace():
  workplace_rate.text=_rate_text(city.workplace_income(selected))+"/s"
  var full=city.workplace_multiplier(selected)>1.0
  workplace_full_icon.modulate=Color("fbe28c") if full else Color("626f67")
- workplace_full_icon.tooltip_text="Fully staffed: +50%" if full else "Fill every required slot for +50%"
+ var utility=Model.SPECS[b.kind].get("utility",false)
+ workplace_full_icon.tooltip_text="Civic service · no staffing" if utility else ("Fully staffed: +50%" if full else "Fill every required slot for +50%")
  workplace_full_icon.mouse_filter=Control.MOUSE_FILTER_STOP
  var left=city.work_remaining(selected)
  var can_restart=left<=0 and city.workplace_income(selected,true)>0
  workplace_timer.text=("Construction: %ds"%ceili(b.remaining)) if b.remaining>0 else ("Tap to restart work" if can_restart else "Work time "+_work_time(left))
+ if utility and b.remaining<=0:workplace_timer.text="Name customization unlocked"
  workplace_timer.disabled=not can_restart
  workplace_rotate.disabled=b.remaining>0
  workplace_sell.disabled=city.workplace_sale_error(selected)!=""
@@ -1104,7 +1111,7 @@ func _gallery_profession_detail(id:String):
   var stats=city.profession_stats(data.job)
   _gallery_detail_text("Recipe: "+("Starter gene" if data.a=="" else data.a+" + "+data.b))
   _gallery_detail_text("Clones: %d · Employed: %d · Unemployed: %d"%[stats.count,stats.employed,stats.unemployed])
-  _gallery_detail_text("Compatible workplaces (prototype):")
+  _gallery_detail_text("Compatible workplaces:")
   var jobs=city.profession_workplaces(data.job)
   if jobs.is_empty():_gallery_detail_text("No playable workplace yet.")
   for job in jobs:_gallery_detail_text("%s · %d slot(s) · %s coins/s"%[job.name,job.count,job.rate])
@@ -1607,9 +1614,11 @@ func _draw():
  if textures.is_empty():return
  # Draw back to front: closer SW/SE cells cover the rear shared soil.
  var n=city.map_size()
- var occupied={}
+ var occupied={};var kind_counts={}
  for i in range(city.buildings.size()):
-  for p in city.building_cells(city.buildings[i]):occupied[p]=i
+  var building=city.buildings[i]
+  kind_counts[building.kind]=int(kind_counts.get(building.kind,0))+1
+  for p in city.building_cells(building):occupied[p]=i
  var visible_rect=Rect2(Vector2(-128,-96),size+Vector2(256,192))
  for layer in range(2*n-1):
   for x in range(maxi(0,layer-n+1),mini(n-1,layer)+1):
@@ -1637,7 +1646,8 @@ func _draw():
  for i in range(city.buildings.size()):
   var b=city.buildings[i];var c=center(b.pos)+Vector2(0,-8)
   if not visible_rect.has_point(c):continue
-  var label=b.kind if b.remaining<=0 else b.kind+" "+str(ceili(b.remaining))+"s"
+  var display=city.workplace_label(i,int(kind_counts[b.kind])) if Model.SPECS[b.kind].has("stage") else b.kind
+  var label=display if b.remaining<=0 else display+" "+str(ceili(b.remaining))+"s"
   if city.is_decoration(i):label+=" · +%d"%Model.SPECS[b.kind].happiness
   elif b.kind=="Genesis Lab":label=_lab_map_label()
   elif city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)

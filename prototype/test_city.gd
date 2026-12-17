@@ -377,5 +377,96 @@ func _initialize():
  vee.advance(240)
  var h_before=vee.housing()
  check(vee.remove_residence(vi)=="" and vee.housing()==h_before-6 and vee.building_at(hole)>=0,"demolishing V residence releases only its three cells")
+ var roster=Model.new()
+ var workplace_names:Array[String]=[]
+ var types={}
+ var stage_slots=[0,0,0,0,0];var stage_income=[0,0,0,0,0]
+ var ids={}
+ for kind in Model.SPECS:
+  var spec=Model.SPECS[kind]
+  if not spec.has("stage"):continue
+  workplace_names.append(kind)
+  ids[spec.id]=true
+  var count_slots=0;var base_income=0
+  for job in spec.slots:
+   var req=spec.slots[job]
+   types[job]=true
+   count_slots+=req[0];base_income+=req[0]*req[1]
+   check(roster.profession_categories.has(job) and req[0]>0 and req[1]>0 and req[1]<=50,"valid profession slot and rate "+kind+" / "+job)
+  stage_slots[spec.stage-1]+=count_slots;stage_income[spec.stage-1]+=base_income
+  check(count_slots<=10 and Model.WORK_SECONDS[kind]>=60 and Model.WORK_SECONDS[kind]<=10800 and spec.issues.size()==2,"worker cap, session range and issue metadata "+kind)
+ check(workplace_names.size()==30 and ids.size()==30 and types.size()==60,"30 stable workplaces cover all 60 jobs")
+ check(stage_slots==[24,29,40,49,51] and stage_income==[102,188,466,1034,1890],"stage totals match approved 193 slots and 3680 base income")
+ check(roster.build_unlock_error("Restaurant").contains("Discover Chef") and roster.build_unlock_error("Spaceport").contains("Discover Astronaut"),"later workplaces locked by profession")
+ roster.known["Chef"]=true
+ check(roster.build_unlock_error("Restaurant").contains("Population"),"discovery alone insufficient for population gate")
+ check(roster.profession_workplaces("Janitor").size()>=7 and roster.profession_workplaces("Astronaut").size()==1,"gallery has shared and specialist workplaces")
+ # Deterministic full-city fixture: funds, land and gene/housing state are seeded,
+ # but each of the 29 new workplaces is built through normal validated placement.
+ var complete=Model.new();complete.coins=1e9;complete.expansion_count=24;complete.capacity=270;complete.roads_unlocked=true
+ for job in complete.profession_categories:complete.known[job]=true
+ for x in range(24):
+  for y in [24,26]:
+   complete.add_road(Vector2i(x,y+1));complete._add("Neo Residence",Vector2i(x,y),3,true)
+ complete.clones.clear()
+ for kind in workplace_names:
+  for job in Model.SPECS[kind].slots:
+   for num in range(Model.SPECS[kind].slots[job][0]):
+    var home=complete.free_home()
+    complete.clones.append({"job":job,"building":-1,"home":home,"name":"Test Resident"})
+ check(complete.clones.size()==193 and complete.housing()==194 and complete.free_home()>=0,"193 named clone fixture with valid beds")
+ var workplaces_by_kind={"Town Hall":0}
+ for k in range(1,workplace_names.size()):
+  var kind=workplace_names[k]
+  var at=Vector2i(8+4*(k%6),4*(k/6))
+  var spec=Model.SPECS[kind]
+  complete.add_road(at+Vector2i(0,spec.size.y))
+  var cost=complete.coins
+  var outcome=complete.build(kind,at,3)
+  check(outcome=="" and complete.coins==cost-spec.cost and complete.buildings.back().remaining==spec.time,"validated construction with exact cost and duration "+kind)
+  if outcome=="":workplaces_by_kind[kind]=complete.buildings.size()-1
+ check(workplaces_by_kind.size()==30 and not complete.duplicate_unlocked and complete.build_unlock_error("Construction Office").contains("Engineering Center"),"all built; duplicates remain locked during Engineering Center construction")
+ check(complete.workplace_income(workplaces_by_kind["Spaceport"])==0,"unfinished future workplace yields no income")
+ complete.advance_offline(9000)
+ check(complete.duplicate_unlocked and complete.build_unlock_error("Construction Office")=="" and not complete.completed_building("Spaceport"),"Engineering Center completion unlocks duplicates at exact offline boundary")
+ check(complete.build_unlock_error("Town Hall")!="" and complete.build_unlock_error("Genesis Lab")!="","starter structures remain unique")
+ complete.advance_offline(77400)
+ var clone_id=0
+ for kind in workplace_names:
+  var wi=int(workplaces_by_kind[kind]);var spec=Model.SPECS[kind]
+  for job in spec.slots:
+   for num in range(spec.slots[job][0]):
+    check(complete.assign_worker(wi,clone_id,job)=="","assign exact worker "+kind+" / "+job)
+    clone_id+=1
+  var expected_rate=0
+  for job in spec.slots:expected_rate+=spec.slots[job][0]*spec.slots[job][1]
+  check(is_equal_approx(complete.workplace_income(wi),expected_rate*1.5) and complete.workplace_multiplier(wi)==1.5,"full staffing applies 50% once "+kind)
+  check(complete.work_remaining(wi)==Model.WORK_SECONDS[kind],"full session starts at configured duration "+kind)
+ check(is_equal_approx(complete.income(),5520),"193 slots earn approved 5520 coins/s at full staffing")
+ var coins_before=complete.coins
+ check(is_equal_approx(complete.advance_offline(60),5520*60*0.7) and is_equal_approx(complete.coins-coins_before,5520*60*0.7),"full roster settles offline income at 70% for active sessions")
+ check(complete.start_survey("C010")!="" and not complete.survey_requirements("C010").has("Complete Power Station"),"late wildlife special-building gate now resolvable")
+ complete.add_road(Vector2i(8,21))
+ check(complete.build("Construction Office",Vector2i(8,20),3)=="" and complete.buildings.back().remaining==30,"duplicate ordinary workplace build permitted after unlock")
+ complete.advance_offline(30)
+ var duplicate_idx=complete.building_at(Vector2i(8,20))
+ var sec=-1
+ for j in complete.assigned_workers(workplaces_by_kind["Construction Office"],"Secretary"):sec=j
+ check(sec>=0 and complete.apply_or_transfer(sec,duplicate_idx)=="" and complete.clones[sec].building==duplicate_idx,"transfer to duplicate workplace is atomic")
+ check(complete.workplace_label(duplicate_idx)!=complete.workplace_label(workplaces_by_kind["Construction Office"]),"duplicate workplaces have distinguishable map locations")
+ check(complete.workplace_sale_error(duplicate_idx)!="","staffed duplicate cannot sell")
+ var eng=int(workplaces_by_kind["Engineering Center"])
+ for j in range(complete.clones.size()):
+  if complete.clones[j].building==eng:complete.resign_worker(eng,j)
+ check(complete.sell_workplace(eng)=="" and complete.duplicate_unlocked and complete.build_unlock_error("Construction Office")=="","duplicate capability retained after Engineering Center sale")
+ complete.add_road(Vector2i(12,21))
+ check(complete.build("Civil Registry",Vector2i(12,20),3)=="" and not complete.rename_unlocked(),"Civil Registry construction starts; edit remains locked")
+ complete.advance_offline(299)
+ check(not complete.rename_unlocked(),"registry cannot unlock before completion")
+ complete.advance_offline(1)
+ check(complete.rename_unlocked() and complete.rename_tenant(0,"Ada Pocket")=="" and complete.build_unlock_error("Civil Registry")!="" and complete.workplace_income(complete.building_at(Vector2i(12,20)))==0,"completed separate civic utility unlocks naming, no duplicate or income")
+ var full_state=preload("res://save_store.gd").capture(complete)
+ var full_restore=preload("res://save_store.gd").restore(full_state)
+ check(full_restore!=null and full_restore.duplicate_unlocked and full_restore.rename_unlocked() and full_restore.clones.size()==193 and preload("res://save_store.gd").capture(full_restore)==full_state,"fully staffed expanded roster, duplicate and Registry round-trip validated")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)

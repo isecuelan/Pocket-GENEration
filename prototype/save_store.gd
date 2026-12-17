@@ -4,7 +4,7 @@ const Model=preload("res://city_model.gd")
 const VERSION=1
 const MAGIC="PGSAVE01"
 const MAX_BYTES=16*1024*1024
-const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count"]
+const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count","duplicate_unlocked"]
 var directory:String
 var generation:int=0
 var current_slot:int=-1
@@ -38,11 +38,14 @@ static func capture(city:Model)->Dictionary:
 ## Validate all persisted structures before applying them to a fresh model.
 static func restore(state:Variant)->Model:
  if not state is Dictionary:return null
+ # Version 1 saves from before Engineering Center had no duplication flag.
+ if not state.has("duplicate_unlocked"):
+  state=state.duplicate(true);state["duplicate_unlocked"]=false
  for k in FIELDS:
   if not state.has(k):return null
  if not _number(state.coins) or not _integer(state.capacity,30) or not _integer(state.expansion_count) or state.capacity!=30+state.expansion_count*10:return null
  if not _integer(state.ready_count,0,3) or not _number(state.remaining,0,7200) or (state.ready_count==3 and state.remaining!=0) or (state.ready_count<3 and state.remaining<=0):return null
- if not state.roads_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
+ if not state.roads_unlocked is bool or not state.duplicate_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
  for k in ["roads","terrain","known","creature_discovered","creature_inventory","card_claims","active_survey","exchange_history","exchange_transactions"]:
   if not state[k] is Dictionary:return null
  if not state.buildings is Array or not state.clones is Array or state.buildings.size()>Model.MAX_MAP_SIZE*Model.MAX_MAP_SIZE or state.clones.size()>Model.MAX_MAP_SIZE*Model.MAX_MAP_SIZE*4+6:return null
@@ -67,7 +70,7 @@ static func restore(state:Variant)->Model:
    occupied[p]=true;used+=1
   if not Model.is_decoration_kind(b.kind):
    if not state.roads.has(city.entrance_road(b)):return null
-   if not spec.has("beds") and kinds.has(b.kind):return null
+   if not spec.has("beds") and kinds.has(b.kind) and (not state.duplicate_unlocked or b.kind in ["Town Hall","Genesis Lab"] or spec.get("utility",false)):return null
   kinds[b.kind]=true
   if spec.has("beds"):
    if not _integer(b.get("level"),1,8) or not _integer(b.get("upgrade_spent")):return null

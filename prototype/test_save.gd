@@ -128,6 +128,20 @@ func run():
  var crowd_save=temp_store()
  check(crowded.buildings.size()==70 and crowd_save.write(crowded,meta(),7100),"expanded saves accept more than 64 structures")
  check(crowd_save.load_city(7100).city.buildings.size()==70,"large city restores without losing decorations")
+ var legacy=Store.capture(Model.new());legacy.erase("duplicate_unlocked")
+ check(Store.restore(legacy)!=null and not Store.restore(legacy).duplicate_unlocked,"old v1 saves migrate missing duplicate unlock to false")
+ var duplicate_city=Model.new();duplicate_city.expansion_count=2;duplicate_city.capacity=50;duplicate_city.roads_unlocked=true
+ duplicate_city.duplicate_unlocked=true;duplicate_city.name_edit_unlocked=true;duplicate_city.coins=1000000
+ duplicate_city.known["Builder"]=true
+ duplicate_city.add_road(Vector2i(0,1));duplicate_city.add_road(Vector2i(6,1))
+ duplicate_city.build("Construction Office",Vector2i(0,0),3);duplicate_city.build("Construction Office",Vector2i(6,0),3)
+ duplicate_city.advance_offline(30)
+ var dsave=temp_store()
+ check(dsave.write(duplicate_city,meta(),7200),"duplicate workplace instances and permanent unlock saved")
+ var dload=Store.new(dsave.directory).load_city(7200)
+ check(dload.status=="loaded" and dload.city.duplicate_unlocked and dload.city.rename_unlocked() and Store.capture(dload.city)==Store.capture(duplicate_city),"duplicate and registry unlocks persist after removal/reload")
+ var invalid_dup=Store.capture(duplicate_city);invalid_dup.duplicate_unlocked=false
+ check(Store.restore(invalid_dup)==null,"duplicate workplace without unlock rejected by save validator")
  var summary_save=temp_store()
  check(summary_save.write(Model.new(),meta(),Time.get_unix_time_from_system()-60),"seed previous-session save on disk")
  var summary_ui=load("res://main.tscn").instantiate()
