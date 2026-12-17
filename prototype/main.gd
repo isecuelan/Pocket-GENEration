@@ -26,6 +26,12 @@ var tiles_button:Button
 var sheet:PanelContainer
 var sheet_title:Label
 var sheet_content:VBoxContainer
+var sheet_scroll:ScrollContainer
+var build_tabs:HBoxContainer
+var build_grid:GridContainer
+var build_cards:Dictionary={}
+var category_buttons:Dictionary={}
+var build_category="All"
 var info:Label
 var gene_a:OptionButton
 var gene_b:OptionButton
@@ -124,28 +130,85 @@ func _ui():
  var title_row=HBoxContainer.new();layout.add_child(title_row)
  sheet_title=_label(title_row,"",23);sheet_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  _button(title_row,"Close",_close_sheet)
- var scroll=ScrollContainer.new();scroll.custom_minimum_size=Vector2(490,232);scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;layout.add_child(scroll)
- sheet_content=VBoxContainer.new();sheet_content.custom_minimum_size.x=486;sheet_content.add_theme_constant_override("separation",7);scroll.add_child(sheet_content)
+ build_tabs=HBoxContainer.new();build_tabs.add_theme_constant_override("separation",6);layout.add_child(build_tabs)
+ var group=ButtonGroup.new()
+ for category in ["All","Housing","Workplaces","Roads"]:
+  var tab=_button(build_tabs,category,func():_set_build_category(category))
+  tab.toggle_mode=true;tab.button_group=group;tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  category_buttons[category]=tab
+ build_tabs.hide()
+ sheet_scroll=ScrollContainer.new();sheet_scroll.custom_minimum_size=Vector2(490,232);sheet_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;layout.add_child(sheet_scroll)
+ sheet_content=VBoxContainer.new();sheet_content.custom_minimum_size.x=476;sheet_content.add_theme_constant_override("separation",7);sheet_scroll.add_child(sheet_content)
  sheet.hide()
  toast=_label(self,"Tap an empty tile to build.",16,Color("f2d18a"));toast.position=Vector2(14,907);toast.size=Vector2(435,48);toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;toast.mouse_filter=Control.MOUSE_FILTER_IGNORE
  speed_label=_button(self,"Test",_open_test);speed_label.position=Vector2(464,907);speed_label.size=Vector2(64,42)
 
 func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;info=null;confirmation=null;gene_a=null;gene_b=null
+ build_cards.clear();build_grid=null
+ build_tabs.visible=kind=="build"
+ sheet_scroll.custom_minimum_size.y=186 if kind=="build" else 232
+ sheet_scroll.scroll_vertical=0
  for child in sheet_content.get_children():sheet_content.remove_child(child);child.queue_free()
  sheet.show()
 
 func _close_sheet():
  sheet.hide();sheet_kind="";mode="Inspect";selected=-1;target_tile=NO_TILE;move_source=NO_TILE;queue_redraw()
 
-func _open_build(p:Vector2i):
+func _open_build(p:Vector2i,category:String="All"):
  selected=-1;target_tile=p;mode="Inspect"
- _clear_sheet("build","Build on empty tile")
- var grid=GridContainer.new();grid.columns=2;grid.add_theme_constant_override("h_separation",8);grid.add_theme_constant_override("v_separation",6);sheet_content.add_child(grid)
- for kind in BUILD_OPTIONS:
-  var price=250 if kind=="New road" else Model.SPECS[kind].cost
-  var b=_button(grid,kind+"\n"+_format(price)+" coins",func():_open_preview(kind));b.custom_minimum_size=Vector2(235,52);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ _clear_sheet("build","Construction")
+ build_grid=GridContainer.new();build_grid.columns=2;build_grid.add_theme_constant_override("h_separation",8);build_grid.add_theme_constant_override("v_separation",8);sheet_content.add_child(build_grid)
+ _set_build_category(category)
  queue_redraw()
+
+func _set_build_category(category:String):
+ if not is_instance_valid(build_grid):return
+ build_category=category
+ category_buttons[category].set_pressed_no_signal(true)
+ for child in build_grid.get_children():build_grid.remove_child(child);child.queue_free()
+ build_cards.clear()
+ for kind in BUILD_OPTIONS:
+  var group="Roads" if kind=="New road" else ("Housing" if Model.SPECS[kind].has("beds") else "Workplaces")
+  if category!="All" and category!=group:continue
+  var b=_button(build_grid,"",func():_open_preview(kind))
+  b.custom_minimum_size=Vector2(230,88);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  b.add_theme_font_size_override("font_size",15)
+  b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+  b.accessibility_name=kind
+  build_cards[kind]=b
+ _refresh_build_cards()
+ sheet_scroll.scroll_vertical=0
+
+func _build_error(kind:String,orientation:int)->String:
+ if kind!="New road":return city.placement_error(kind,target_tile,orientation)
+ if not city.roads_unlocked:return "Complete Construction Office to unlock roads."
+ if not city.inside(target_tile) or city.roads.has(target_tile) or city.building_at(target_tile)>=0:return "Road placement blocked."
+ if city.coins<250:return "Not enough coins."
+ return ""
+
+func _card_status(kind:String)->String:
+ var err=_build_error(kind,face)
+ if err=="":return "Ready to place"
+ if kind=="New road" and not city.roads_unlocked:return "Locked: Construction Office"
+ if err.begins_with("Discover "):return err.trim_suffix(" first.").replace("Discover ","Unlock: ")
+ if err.begins_with("Population required:"):return err
+ if err.begins_with("Only one copy"):return "Already built"
+ if err=="Not enough coins.":return "Not enough coins"
+ if err=="Not enough deployable capacity.":return "Not enough tile capacity"
+ if kind!="New road" and _build_error(kind,2 if face==3 else 3)=="":return "Rotate to fit"
+ return "Choose another tile"
+
+func _refresh_build_cards():
+ for kind in build_cards:
+  var b:Button=build_cards[kind]
+  var status=_card_status(kind)
+  var price=250 if kind=="New road" else Model.SPECS[kind].cost
+  var footprint=Vector2i.ONE if kind=="New road" else city.footprint(kind,face)
+  var detail="%d×%d"%[footprint.x,footprint.y]
+  if kind!="New road" and Model.SPECS[kind].has("beds"):detail+=" · %d residents"%Model.SPECS[kind].beds
+  b.text="%s\n%s coins · %s\n%s"%[kind,_format(price),detail,status]
+  b.add_theme_color_override("font_color",Color("d6edce") if status=="Ready to place" else Color("d2c59a"))
 
 func _open_preview(kind:String):
  mode=kind
@@ -153,16 +216,11 @@ func _open_preview(kind:String):
  info=_label(sheet_content,"",17,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  if kind!="New road":_button(sheet_content,"Rotate SW / SE",func():face=2 if face==3 else 3;_refresh();queue_redraw())
  confirmation=_button(sheet_content,"Confirm construction",_confirm_build)
- _button(sheet_content,"Back to building options",func():_open_build(target_tile))
+ _button(sheet_content,"Back to building options",func():_open_build(target_tile,build_category))
  _refresh();queue_redraw()
 
 func _preview_error()->String:
- if mode=="New road":
-  if not city.roads_unlocked:return "Complete the Construction Office to unlock roads."
-  if not city.inside(target_tile) or city.roads.has(target_tile) or city.building_at(target_tile)>=0:return "Road placement blocked."
-  if city.coins<250:return "Not enough coins."
-  return ""
- return city.placement_error(mode,target_tile,face)
+ return _build_error(mode,face)
 
 func _confirm_build():
  var error=city.add_road(target_tile) if mode=="New road" else city.build(mode,target_tile,face)
@@ -249,10 +307,13 @@ func _refresh():
  happiness_label.text="Happiness  %d/%d"%[happiness,roundi(city.capacity*0.4)]
  tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
  ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
+ if sheet_kind=="build":_refresh_build_cards()
  if not is_instance_valid(info):return
  if sheet_kind=="preview":
   var err=_preview_error();var cost=250 if mode=="New road" else Model.SPECS[mode].cost
-  info.text="%s coins | %s\n%s"%[_format(cost),"Road" if mode=="New road" else "Door: "+("SW" if face==3 else "SE"),"Placement valid." if err=="" else err]
+  var dims=Vector2i.ONE if mode=="New road" else city.footprint(mode,face)
+  var detail="1×1 · no capacity used" if mode=="New road" else "%d×%d · %d tiles · %ds · Door %s"%[dims.x,dims.y,dims.x*dims.y,Model.SPECS[mode].time,"SW" if face==3 else "SE"]
+  info.text="%s coins\n%s\n%s"%[_format(cost),detail,"Placement valid." if err=="" else err]
   if is_instance_valid(confirmation):confirmation.disabled=err!=""
  elif sheet_kind=="expansion":info.text="%d → %d tiles | %s coins"%[city.capacity,city.capacity+10,_format(city.expansion_price())]
  elif sheet_kind=="workplace" and selected>=0:
@@ -306,7 +367,7 @@ func _draw():
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
  if city.inside(target_tile):
   var valid=true
-  if Model.SPECS.has(mode):valid=city.placement_error(mode,target_tile,face)==""
+  if Model.SPECS.has(mode) or mode=="New road":valid=_preview_error()==""
   var s=city.footprint(mode,face) if Model.SPECS.has(mode) else Vector2i.ONE
   for x in range(s.x):
    for y in range(s.y):
