@@ -1,26 +1,44 @@
 extends Control
 const Model=preload("res://city_model.gd")
+const BUILD_OPTIONS=["Basic Residence","Construction Office","Farm","General Store","Workshop","Bakery","New road"]
+const NO_TILE=Vector2i(-1,-1)
 var city=Model.new()
 var textures:Dictionary={}
 var mode="Inspect"
 var face=3
 var selected=-1
-var move_source=Vector2i(-1,-1)
-var hover=Vector2i(-1,-1)
+var move_source=NO_TILE
+var target_tile=NO_TILE
 var speed=1.0
-var zoom=0.76
-var origin=Vector2(410,155)
-var panning=false
-var hud:Label
+var zoom=0.49
+var origin=Vector2(270,305)
+var pointer_down=false
+var dragging=false
+var press_position=Vector2.ZERO
+var last_position=Vector2.ZERO
+var tick=0.0
+var header:PanelContainer
+var shards_label:Label
+var professions_label:Label
+var coins_label:Label
+var happiness_label:Label
+var tiles_button:Button
+var sheet:PanelContainer
+var sheet_title:Label
+var sheet_content:VBoxContainer
 var info:Label
-var feedback:Label
 var gene_a:OptionButton
 var gene_b:OptionButton
-var mode_label:Label
-var mode_select:OptionButton
-var speed_button:Button
-var tick=0.0
-
+var confirmation:Button
+var sheet_kind=""
+var toast:Label
+var ready_label:Label
+var speed_label:Button
+var shop_button:Button
+var daily_button:Button
+var gallery_button:Button
+var gene_shards:int=0 # placeholder while premium systems are unimplemented
+var happiness:int=0 # placeholder while decorations/happiness are unimplemented
 func _ready():
  texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  for m in ["grass","brick","dirt","concrete"]:
@@ -42,78 +60,150 @@ func _ready():
     if hide:im.set_pixel(x,y,ground.get_pixel(x,y))
   textures[bit]=ImageTexture.create_from_image(im)
  _ui()
- _refresh_genes()
  _refresh()
 
+func _style(bg_color:Color,border_color:Color=Color.TRANSPARENT,r:int=8)->StyleBoxFlat:
+ var s=StyleBoxFlat.new();s.bg_color=bg_color;s.set_corner_radius_all(r);s.set_border_width_all(1);s.border_color=border_color
+ s.content_margin_left=12;s.content_margin_right=12;s.content_margin_top=6;s.content_margin_bottom=6
+ return s
+
+func _label(parent:Node,t:String,sz:int=17,color:Color=Color("e9f4eb"))->Label:
+ var l=Label.new();l.text=t;l.add_theme_font_size_override("font_size",sz);l.add_theme_color_override("font_color",color);parent.add_child(l);return l
+
+func _button(parent:Node,t:String,cb:Callable)->Button:
+ var b=Button.new();b.text=t;b.custom_minimum_size.y=42;b.add_theme_font_size_override("font_size",16)
+ b.add_theme_stylebox_override("normal",_style(Color("28433b"),Color("496858")))
+ b.add_theme_stylebox_override("hover",_style(Color("35554a"),Color("88aa86")))
+ b.add_theme_stylebox_override("pressed",_style(Color("456d58"),Color("c4dcb0")))
+ b.add_theme_stylebox_override("disabled",_style(Color("27332e"),Color("3a4942")))
+ b.pressed.connect(cb);parent.add_child(b);return b
+
+func _icon_texture(kind:String)->ImageTexture:
+ var paths={"shop":"<path d='M3 10l2-6h14l2 6M4 10v10h16V10M9 20v-6h6v6M3 10h18' />", "daily":"<rect x='3' y='8' width='18' height='12' rx='2'/><path d='M12 8v12M3 12h18M12 8C3 8 5 1 9 4l3 4c0 0 3-8 6-4 2 3-2 4-6 4' />", "gallery":"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M6 16l4-5 3 4 3-3 3 4M8 8h1'/>"}
+ var im=Image.new();im.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#bfe6d4' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'>"+paths[kind]+"</svg>")
+ return ImageTexture.create_from_image(im)
+
 func _ui():
- var left=Label.new()
- left.text="POCKET GENEration  /  FOUNDATION TEST"
- left.position=Vector2(20,12)
- left.add_theme_font_size_override("font_size",25)
- add_child(left)
- hud=Label.new()
- hud.position=Vector2(20,50)
- hud.add_theme_font_size_override("font_size",18)
- add_child(hud)
- var tip=Label.new()
- tip.text="Click a tile • mouse wheel zoom • middle mouse drag • road art is original; building markers are temporary"
- tip.position=Vector2(20,93)
- tip.add_theme_font_size_override("font_size",12)
- add_child(tip)
- var panel=PanelContainer.new()
- panel.position=Vector2(835,12)
- panel.size=Vector2(350,788)
- var bg=StyleBoxFlat.new()
- bg.bg_color=Color("24313a")
- bg.set_corner_radius_all(9)
- bg.content_margin_left=12;bg.content_margin_right=12;bg.content_margin_top=10;bg.content_margin_bottom=10
- panel.add_theme_stylebox_override("panel",bg)
- add_child(panel)
- var scroll=ScrollContainer.new()
- scroll.custom_minimum_size=Vector2(326,760)
- scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
- panel.add_child(scroll)
- var v=VBoxContainer.new()
- v.custom_minimum_size.x=306
- scroll.add_child(v)
- _heading(v,"BUILD & INSPECT")
- mode_select=OptionButton.new()
- for n in ["Inspect","Move road","New road","Basic Residence","Construction Office","Farm","General Store","Workshop","Bakery"]:mode_select.add_item(n)
- mode_select.item_selected.connect(func(i):mode=mode_select.get_item_text(i);move_source=Vector2i(-1,-1);queue_redraw())
- v.add_child(mode_select)
- mode_label=Label.new()
- v.add_child(mode_label)
- _button(v,"Rotate entrance SW / SE",func():face=2 if face==3 else 3;queue_redraw())
- _button(v,"Expand capacity +10 (trial price)",func():_say(city.expand()))
- _heading(v,"WORKPLACE")
- info=Label.new()
- info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- v.add_child(info)
- _button(v,"Assign compatible available clone",func():_say(city.assign_one(selected)))
- _button(v,"Unassign one employee",func():_say(city.unassign_one(selected)))
- _heading(v,"GENESIS LAB")
- gene_a=OptionButton.new();gene_b=OptionButton.new()
- v.add_child(gene_a);v.add_child(gene_b)
- _button(v,"Splice selected genes",_splice)
- _button(v,"Reproduce selected known gene A",_reproduce)
- _heading(v,"TEST CONTROLS")
- speed_button=_button(v,"Speed: 1x (real time)",func():speed=10.0 if speed==1.0 else 1.0;speed_button.text="Speed: 10x (test only)" if speed==10 else "Speed: 1x (real time)")
- _button(v,"Reset prototype city",func():city=Model.new();selected=-1;mode="Inspect";mode_select.select(0);move_source=Vector2i(-1,-1);_refresh_genes();_say("Reset city.");queue_redraw())
- feedback=Label.new();feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- feedback.add_theme_color_override("font_color",Color("f2cc85"))
- v.add_child(feedback)
+ mouse_filter=Control.MOUSE_FILTER_IGNORE
+ header=PanelContainer.new();header.position=Vector2(8,8);header.size=Vector2(524,106)
+ header.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),10));add_child(header)
+ var hv=VBoxContainer.new();hv.add_theme_constant_override("separation",8);header.add_child(hv)
+ var row=HBoxContainer.new();row.custom_minimum_size.y=36;hv.add_child(row)
+ shards_label=_label(row,"",17,Color("83e1eb"));shards_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ professions_label=_label(row,"",17);professions_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;professions_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ coins_label=_label(row,"",17,Color("ffe19c"));coins_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;coins_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ var row2=HBoxContainer.new();row2.custom_minimum_size.y=36;hv.add_child(row2)
+ happiness_label=_label(row2,"",17,Color("bde5a2"));happiness_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ tiles_button=_button(row2,"",_open_expansion);tiles_button.custom_minimum_size=Vector2(175,36)
+ var quick=HBoxContainer.new();quick.position=Vector2(12,124);quick.add_theme_constant_override("separation",8);add_child(quick)
+ shop_button=_button(quick,"Shop",func():_open_quick("Shop"));shop_button.icon=_icon_texture("shop")
+ daily_button=_button(quick,"Daily rewards",func():_open_quick("Daily rewards"));daily_button.icon=_icon_texture("daily")
+ gallery_button=_button(quick,"Gallery",func():_open_quick("Gallery"));gallery_button.icon=_icon_texture("gallery")
+ var controls=HBoxContainer.new();controls.position=Vector2(420,184);add_child(controls)
+ _button(controls,"−",func():_zoom_at(0.85,Vector2(270,450)))
+ _button(controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
+ var status=HBoxContainer.new();status.position=Vector2(14,184);status.size.x=390;add_child(status)
+ ready_label=_label(status,"",15,Color("afd8c5"))
+ sheet=PanelContainer.new();sheet.position=Vector2(8,597);sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
+ var layout=VBoxContainer.new();layout.add_theme_constant_override("separation",4);sheet.add_child(layout)
+ var title_row=HBoxContainer.new();layout.add_child(title_row)
+ sheet_title=_label(title_row,"",23);sheet_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ _button(title_row,"Close",_close_sheet)
+ var scroll=ScrollContainer.new();scroll.custom_minimum_size=Vector2(490,232);scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;layout.add_child(scroll)
+ sheet_content=VBoxContainer.new();sheet_content.custom_minimum_size.x=486;sheet_content.add_theme_constant_override("separation",7);scroll.add_child(sheet_content)
+ sheet.hide()
+ toast=_label(self,"Tap an empty tile to build.",16,Color("f2d18a"));toast.position=Vector2(14,907);toast.size=Vector2(435,48);toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;toast.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ speed_label=_button(self,"Test",_open_test);speed_label.position=Vector2(464,907);speed_label.size=Vector2(64,42)
 
-func _heading(v:VBoxContainer,t:String):
- var l=Label.new();l.text=t;l.add_theme_color_override("font_color",Color("9fd0cb"));l.add_theme_font_size_override("font_size",16);v.add_child(l)
+func _clear_sheet(kind:String,title:String):
+ sheet_kind=kind;sheet_title.text=title;info=null;confirmation=null;gene_a=null;gene_b=null
+ for child in sheet_content.get_children():sheet_content.remove_child(child);child.queue_free()
+ sheet.show()
 
-func _button(v:VBoxContainer,t:String,cb:Callable)->Button:
- var b=Button.new();b.text=t;b.pressed.connect(cb);v.add_child(b);return b
+func _close_sheet():
+ sheet.hide();sheet_kind="";mode="Inspect";selected=-1;target_tile=NO_TILE;move_source=NO_TILE;queue_redraw()
 
-func _say(t:String):
- feedback.text=t if t!="" else "Done."
+func _open_build(p:Vector2i):
+ selected=-1;target_tile=p;mode="Inspect"
+ _clear_sheet("build","Build on empty tile")
+ var grid=GridContainer.new();grid.columns=2;grid.add_theme_constant_override("h_separation",8);grid.add_theme_constant_override("v_separation",6);sheet_content.add_child(grid)
+ for kind in BUILD_OPTIONS:
+  var price=250 if kind=="New road" else Model.SPECS[kind].cost
+  var b=_button(grid,kind+"\n"+_format(price)+" coins",func():_open_preview(kind));b.custom_minimum_size=Vector2(235,52);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ queue_redraw()
+
+func _open_preview(kind:String):
+ mode=kind
+ _clear_sheet("preview",kind)
+ info=_label(sheet_content,"",17,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ if kind!="New road":_button(sheet_content,"Rotate SW / SE",func():face=2 if face==3 else 3;_refresh();queue_redraw())
+ confirmation=_button(sheet_content,"Confirm construction",_confirm_build)
+ _button(sheet_content,"Back to building options",func():_open_build(target_tile))
  _refresh();queue_redraw()
 
+func _preview_error()->String:
+ if mode=="New road":
+  if not city.roads_unlocked:return "Complete the Construction Office to unlock roads."
+  if not city.inside(target_tile) or city.roads.has(target_tile) or city.building_at(target_tile)>=0:return "Road placement blocked."
+  if city.coins<250:return "Not enough coins."
+  return ""
+ return city.placement_error(mode,target_tile,face)
+
+func _confirm_build():
+ var error=city.add_road(target_tile) if mode=="New road" else city.build(mode,target_tile,face)
+ if error!="":_say(error);return
+ var p=target_tile
+ if mode=="New road":_close_sheet();_say("Road built.")
+ else:_open_workplace(city.building_at(p));_say("Construction started.")
+
+func _open_workplace(i:int):
+ if i<0:return
+ selected=i;target_tile=NO_TILE;mode="Inspect"
+ var b=city.buildings[i]
+ _clear_sheet("workplace",b.kind)
+ info=_label(sheet_content,"",17,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ if b.kind=="Genesis Lab":
+  gene_a=OptionButton.new();gene_b=OptionButton.new();gene_a.custom_minimum_size.y=40;gene_b.custom_minimum_size.y=40
+  sheet_content.add_child(gene_a);sheet_content.add_child(gene_b);_refresh_genes()
+  _button(sheet_content,"Splice selected genes",_splice)
+  _button(sheet_content,"Reproduce known gene A",_reproduce)
+ elif not Model.SPECS[b.kind].slots.is_empty():
+  _button(sheet_content,"Assign compatible clone",func():_say(city.assign_one(selected)))
+  _button(sheet_content,"Unassign one employee",func():_say(city.unassign_one(selected)))
+ _refresh();queue_redraw()
+
+func _open_road(p:Vector2i):
+ selected=-1;target_tile=p;mode="Inspect"
+ _clear_sheet("road","Road")
+ _label(sheet_content,"Existing road • move for free")
+ _button(sheet_content,"Move road",func():move_source=p;sheet.hide();sheet_kind="";target_tile=NO_TILE;mode="Move road";_say("Tap an empty destination tile."))
+
+func _open_expansion():
+ selected=-1;target_tile=NO_TILE;mode="Inspect";move_source=NO_TILE
+ _clear_sheet("expansion","Expand capacity")
+ info=_label(sheet_content,"",18);_button(sheet_content,"Purchase +10 deployable tiles",func():_say(city.expand()))
+ _label(sheet_content,"Physical map remains 8×8 in this prototype.",14,Color("9bc4b1"))
+ _refresh()
+
+func _open_quick(kind:String):
+ selected=-1;target_tile=NO_TILE;move_source=NO_TILE;mode="Inspect"
+ _clear_sheet("quick",kind)
+ if kind=="Gallery":
+  _label(sheet_content,"Professions  •  %d/60"%city.known.size(),19)
+  for job in city.known:_label(sheet_content,job,17)
+  _label(sheet_content,"Creature collection and exchanges pending.",15,Color("a9c9b8"))
+ elif kind=="Shop":
+  _label(sheet_content,"Gene Shard purchasing and card packs are not implemented yet.",17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ else:_label(sheet_content,"Daily reward system is not implemented yet.",17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+func _open_test():
+ _clear_sheet("test","Prototype controls")
+ _button(sheet_content,"Toggle 1× / 10× speed",func():speed=10.0 if speed==1.0 else 1.0;_say("Simulation speed: %d×"%int(speed)))
+ _button(sheet_content,"Reset test city",func():city=Model.new();speed=1.0;_close_sheet();_say("City reset."))
+ _button(sheet_content,"Reset map view",func():zoom=0.49;origin=Vector2(270,305);_close_sheet())
+
 func _refresh_genes():
+ if not is_instance_valid(gene_a) or not is_instance_valid(gene_b):return
  var old_a=gene_a.get_item_text(gene_a.selected) if gene_a.item_count>0 else "Mayor"
  var old_b=gene_b.get_item_text(gene_b.selected) if gene_b.item_count>0 else "Secretary"
  gene_a.clear();gene_b.clear()
@@ -124,27 +214,38 @@ func _refresh_genes():
 
 func _splice():
  var r=city.splice(gene_a.get_item_text(gene_a.selected),gene_b.get_item_text(gene_b.selected));_refresh_genes();_say(r)
-
 func _reproduce():
  _say(city.reproduce(gene_a.get_item_text(gene_a.selected)))
-
+func _say(t:String):
+ toast.text=t if t!="" else "Done.";_refresh();queue_redraw()
+func _format(n:int)->String:
+ var s=str(n);var result=""
+ for i in range(s.length()):
+  if i>0 and (s.length()-i)%3==0:result+=","
+  result+=s[i]
+ return result
 func _process(delta):
- city.advance(delta*speed)
- tick+=delta
- if tick>=0.2:
-  tick=0;_refresh();queue_redraw()
-
+ city.advance(delta*speed);tick+=delta
+ if tick>=0.2:tick=0;_refresh();queue_redraw()
 func _refresh():
- hud.text="Coins %s  |  %.1f/s  |  Pop %d/%d  |  Capacity %d/%d\nReady clones %d/3  •  %s  |  Genes %d/60  |  Roads %d" % [str(floori(city.coins)),city.income(),city.clones.size(),city.housing(),city.tile_used(),city.capacity,city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining),city.known.size(),city.roads.size()]
- mode_label.text="Entrance: %s  |  New roads: %s" % ["SW" if face==3 else "SE","250 coins" if city.roads_unlocked else "Locked"]
- if selected<0 or selected>=city.buildings.size():
-  info.text="Select a building on the map."
-  return
- var b=city.buildings[selected]
- info.text=b.kind+"  •  "+("Building %ds"%ceili(b.remaining) if b.remaining>0 else "Operational")+"\n"
- for job in Model.SPECS[b.kind].slots:
-  var s=Model.SPECS[b.kind].slots[job]
-  info.text+="%s %d/%d  (%d/s)\n"%[job,city.slot_count(selected,job),s[0],s[1]]
+ shards_label.text="Shards  "+_format(gene_shards)
+ professions_label.text="Professions  %d/60"%city.known.size()
+ coins_label.text="Coins  "+_format(floori(city.coins))
+ happiness_label.text="Happiness  %d/%d"%[happiness,roundi(city.capacity*0.4)]
+ tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
+ ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
+ if not is_instance_valid(info):return
+ if sheet_kind=="preview":
+  var err=_preview_error();var cost=250 if mode=="New road" else Model.SPECS[mode].cost
+  info.text="%s coins | %s\n%s"%[_format(cost),"Road" if mode=="New road" else "Door: "+("SW" if face==3 else "SE"),"Placement valid." if err=="" else err]
+  if is_instance_valid(confirmation):confirmation.disabled=err!=""
+ elif sheet_kind=="expansion":info.text="%d → %d tiles | %s coins"%[city.capacity,city.capacity+10,_format(city.expansion_price())]
+ elif sheet_kind=="workplace" and selected>=0:
+  var b=city.buildings[selected]
+  info.text="Building: %ds"%ceili(b.remaining) if b.remaining>0 else "Operational"
+  if b.kind=="Genesis Lab":info.text+="\nReady clones: %d/3"%city.ready_count
+  for job in Model.SPECS[b.kind].slots:
+   var s=Model.SPECS[b.kind].slots[job];info.text+="\n%s %d/%d  (%d/s)"%[job,city.slot_count(selected,job),s[0],s[1]]
 
 func center(p:Vector2i)->Vector2:
  return origin+Vector2(64*(p.x-p.y),32*(p.x+p.y))*zoom
@@ -157,7 +258,7 @@ func diamond(c:Vector2)->PackedVector2Array:
  return PackedVector2Array([c+Vector2(0,-32)*zoom,c+Vector2(64,0)*zoom,c+Vector2(0,32)*zoom,c+Vector2(-64,0)*zoom])
 
 func _draw():
- draw_rect(Rect2(Vector2.ZERO,size),Color("14232c"))
+ draw_rect(Rect2(Vector2.ZERO,size),Color("172d28"))
  if textures.is_empty():return
  # Draw back to front: closer SW/SE cells cover the rear shared soil.
  for layer in range(15):
@@ -170,6 +271,8 @@ func _draw():
    if city.roads.has(p):t=textures[city.road_mask(p)]
    elif i>=0:t=textures[Model.SPECS[city.buildings[i].kind].base]
    draw_texture_rect(t,Rect2(c-Vector2(64,32)*zoom,Vector2(128,76)*zoom),false)
+   if i<0 and not city.roads.has(p):
+    var outline=diamond(c);outline.append(outline[0]);draw_polyline(outline,Color(0.11,0.27,0.18,0.68),1.2,true)
    if i>=0:
     var b=city.buildings[i]
     var tint=Color(0.30,0.68,0.71,0.43) if b.remaining<=0 else Color(0.90,0.68,0.31,0.55)
@@ -186,42 +289,48 @@ func _draw():
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
- if city.inside(hover):
+ if city.inside(target_tile):
   var valid=true
-  if Model.SPECS.has(mode):valid=city.placement_error(mode,hover,face)==""
+  if Model.SPECS.has(mode):valid=city.placement_error(mode,target_tile,face)==""
   var s=city.footprint(mode,face) if Model.SPECS.has(mode) else Vector2i.ONE
   for x in range(s.x):
    for y in range(s.y):
-    var d=diamond(center(hover+Vector2i(x,y)));d.append(d[0]);draw_polyline(d,Color("b9f0c7") if valid else Color("ef7777"),2)
+    var d=diamond(center(target_tile+Vector2i(x,y)));d.append(d[0]);draw_polyline(d,Color("b9f0c7") if valid else Color("ef7777"),2)
  if city.inside(move_source):
   var d=diamond(center(move_source));d.append(d[0]);draw_polyline(d,Color("ffd46a"),3)
 
-func _input(event):
- if event is InputEventMouseMotion:
-  if panning:origin+=event.relative
-  hover=tile_at(event.position) if event.position.x<830 and event.position.y>110 else Vector2i(-1,-1)
-  queue_redraw()
- if not event is InputEventMouseButton:return
- if event.button_index==MOUSE_BUTTON_MIDDLE:
-  panning=event.pressed and event.position.x<830
+func _zoom_at(factor:float,point:Vector2):
+ var next=clampf(zoom*factor,0.32,1.2)
+ origin=point+(origin-point)*(next/zoom);zoom=next;queue_redraw()
+
+func _map_click(pos:Vector2):
+ var p=tile_at(pos)
+ if not city.inside(p):_close_sheet();return
+ if mode=="Move road" and city.inside(move_source):
+  var err=city.move_road(move_source,p)
+  if err=="":_close_sheet();_say("Road moved.")
+  else:_say(err)
   return
- if not event.pressed or event.position.x>=830 or event.position.y<110:return
- if event.button_index==MOUSE_BUTTON_WHEEL_UP or event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
-  zoom=clampf(zoom+(0.08 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -0.08),0.45,1.25);queue_redraw();return
- if event.button_index!=MOUSE_BUTTON_LEFT:return
- var p=tile_at(event.position)
- if not city.inside(p):return
- if mode=="Inspect":selected=city.building_at(p);_say("Road mask: %s"%city.road_mask(p) if city.roads.has(p) else "Selected tile %s"%p)
- elif mode=="Move road":
-  if not city.inside(move_source):
-   if city.roads.has(p):move_source=p;_say("Choose empty target tile.")
-   else:_say("Choose an existing road.")
-  else:
-   var err=city.move_road(move_source,p)
-   if err=="":move_source=Vector2i(-1,-1)
-   _say(err)
- elif mode=="New road":_say(city.add_road(p))
- else:
-  var err=city.build(mode,p,face)
-  if err=="":selected=city.buildings.size()-1
-  _say(err)
+ if sheet_kind=="preview" and not city.roads.has(p) and city.building_at(p)<0:
+  target_tile=p;_refresh();queue_redraw();return
+ var i=city.building_at(p)
+ if i>=0:_open_workplace(i)
+ elif city.roads.has(p):_open_road(p)
+ else:_open_build(p)
+
+func _unhandled_input(event):
+ # Mouse and single-finger touch (Godot mouse emulation) share the gesture path.
+ if event is InputEventMouseButton:
+  if event.button_index==MOUSE_BUTTON_WHEEL_UP and event.pressed:_zoom_at(1.12,event.position);return
+  if event.button_index==MOUSE_BUTTON_WHEEL_DOWN and event.pressed:_zoom_at(0.89,event.position);return
+  if event.button_index!=MOUSE_BUTTON_LEFT and event.button_index!=MOUSE_BUTTON_MIDDLE:return
+  if event.pressed:
+   pointer_down=true;dragging=event.button_index==MOUSE_BUTTON_MIDDLE;press_position=event.position;last_position=event.position
+  elif pointer_down:
+   pointer_down=false
+   if not dragging and event.button_index==MOUSE_BUTTON_LEFT:_map_click(event.position)
+   dragging=false
+ if event is InputEventMouseMotion and pointer_down:
+  if event.position.distance_to(press_position)>8:dragging=true
+  if dragging:origin+=event.position-last_position;queue_redraw()
+  last_position=event.position

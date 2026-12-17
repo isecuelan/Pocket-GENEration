@@ -1,0 +1,48 @@
+extends SceneTree
+var count=0
+var failures=0
+func check(ok:bool,label:String):
+ count+=1
+ if ok:print("PASS ",label)
+ else:failures+=1;push_error("FAIL "+label)
+func _initialize():
+ call_deferred("run")
+func run():
+ var ui=load("res://main.tscn").instantiate()
+ root.add_child(ui)
+ await process_frame
+ check(ProjectSettings.get_setting("display/window/size/viewport_width")==540 and ProjectSettings.get_setting("display/window/size/viewport_height")==960,"9:16 viewport")
+ check(not ui.sheet.visible,"construction menu initially hidden")
+ check(ui.shards_label.text=="Shards  0" and ui.professions_label.text=="Professions  2/60" and ui.coins_label.text.begins_with("Coins  50,"),"first header row order and values")
+ check(ui.happiness_label.text=="Happiness  0/12" and ui.tiles_button.text=="Tiles  9/30","second header row values")
+ check(ui.shop_button.icon!=null and ui.daily_button.icon!=null and ui.gallery_button.icon!=null,"three upper-left icons")
+ ui._map_click(ui.center(Vector2i(0,2)))
+ check(ui.sheet.visible and ui.sheet_kind=="build" and ui.target_tile==Vector2i(0,2),"empty tile opens construction menu")
+ var grid=ui.sheet_content.get_child(0)
+ check(grid.get_child_count()==7,"seven available prototype building and road options")
+ grid.get_child(0).pressed.emit()
+ check(ui.mode=="Basic Residence" and ui.target_tile==Vector2i(0,2) and not ui.confirmation.disabled,"valid preview and confirmation")
+ ui.confirmation.pressed.emit()
+ check(ui.city.building_at(Vector2i(0,2))>=0 and ui.sheet_kind=="workplace","confirmed building opens workplace")
+ ui._close_sheet();check(not ui.sheet.visible,"close returns map")
+ ui._map_click(ui.center(Vector2i(0,0)))
+ ui._open_preview("Basic Residence")
+ check(ui.confirmation.disabled,"invalid location blocks purchase")
+ ui._close_sheet()
+ ui._map_click(ui.center(Vector2i(1,4)))
+ check(ui.sheet_kind=="workplace" and is_instance_valid(ui.gene_a),"lab contextual gene controls")
+ ui.shop_button.pressed.emit();check(ui.sheet_title.text=="Shop","shop icon opens panel")
+ ui.daily_button.pressed.emit();check(ui.sheet_title.text=="Daily rewards","daily icon opens panel")
+ ui.gallery_button.pressed.emit();check(ui.sheet_title.text=="Gallery","gallery icon opens panel")
+ ui._close_sheet()
+ ui._map_click(ui.center(Vector2i(3,7)))
+ check(ui.sheet_kind=="road","road opens contextual menu")
+ ui.sheet_content.get_child(1).pressed.emit()
+ check(ui.mode=="Move road" and not ui.sheet.visible,"move road starts map interaction")
+ ui._map_click(ui.center(Vector2i(7,4)))
+ check(ui.city.roads.has(Vector2i(7,4)) and not ui.city.roads.has(Vector2i(3,7)),"road move succeeds")
+ await process_frame
+ check(ui.header.position.y+ui.header.size.y<ui.shop_button.get_global_rect().position.y,"header does not overlap shortcuts")
+ check(ui.sheet.position.y+ui.sheet.size.y<=907,"sheet fits above footer")
+ print("UI RESULT ",count-failures," passed, ",failures," failed")
+ quit(1 if failures else 0)
