@@ -17,6 +17,7 @@ func run():
  check(ui.happiness_label.text=="Happiness  0/12" and ui.tiles_button.text=="Tiles  9/30","second header row values")
  check(ui.shop_button.icon!=null and ui.daily_button.icon!=null and ui.gallery_button.icon!=null,"three upper-left icons")
  var shortcuts=[ui.shop_button,ui.daily_button,ui.gallery_button]
+ check(shortcuts.all(func(b):return b.text.is_empty() and b.tooltip_text.is_empty() and b.size.x>=44 and b.size.y>=44),"icon-only shortcuts with full touch targets")
  var flat=true
  for b in shortcuts:
   flat=flat and b.flat and b.get_parent()==ui

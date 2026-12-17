@@ -85,8 +85,9 @@ func _icon_texture(kind:String)->ImageTexture:
 
 # Direct map-overlay buttons: no parent panel, fill, border, or button background.
 func _shortcut(t:String,kind:String,y:float)->Button:
- var b=Button.new();b.text=t;b.icon=_icon_texture(kind);b.tooltip_text=t
- b.flat=true;b.custom_minimum_size=Vector2(0,44)
+ var b=Button.new();b.icon=_icon_texture(kind);b.accessibility_name=t
+ b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ b.flat=true;b.custom_minimum_size=Vector2(44,44)
  b.add_theme_font_size_override("font_size",16)
  b.add_theme_color_override("font_color",Color("e9f4eb"))
  b.add_theme_color_override("font_hover_color",Color("ffffff"))
