@@ -310,13 +310,27 @@ Design groups: D01–05 foundation, D06–10 community, D11–15 urban/modern, D
 
 ## 8A. Creature discovery and collection — design proposal
 
-Original optional collection activity, separate from clone splicing and employment. Test target proposed: 12 original creature cards; launch target proposed: 30 cards (18 new after test; owner has not specified count). No extra currency, food, eggs, pet care, paid draws, capture purchases, job effects or creature combat. Cards are collectibles and do not directly generate income, happiness or discounts; owner explicitly allows duplicate copies and exchanging specified sets/groups for rewards. Creature art and cards remain unproduced.
+Original optional collection activity, separate from clone splicing and employment. Owner approved seven card-acquisition methods (below), explicitly excluded gene-splicing bonuses and a direct card shop. Test target proposed: 12 original creature cards; launch target proposed: 30 cards (18 new after test; owner has not specified count). No extra currency, food, eggs, pet care, paid draws, capture purchases, job effects or creature combat. Cards are collectibles and do not directly generate income, happiness or discounts; owner explicitly allows duplicate copies and exchanging specified sets/groups for rewards. Creature art and cards remain unproduced.
+
+### Approved acquisition methods (2026-12-18)
+
+| Method | Mechanic | Implementation status |
+|---|---|---|
+| Wildlife surveys | Target eligible species using habitat conditions and timer | Existing draft |
+| Daily rewards | Card or pack rewards on selected login milestones | Approved concept; schedule TBD |
+| Mystery packs | Spend in-game coins to open random cards; Basic 3 (common/uncommon), Advanced 3 (common/uncommon/rare), Elite 5 (all rarities) are proposed | Approved concept; coin prices, probabilities, unlocks and guarantees TBD |
+| Achievements | One-time card or pack rewards for population, construction, profession and other milestones | Approved concept; milestone table TBD |
+| City sightings | Occasionally spawn tappable creatures in eligible visible city locations; collect card on tap | Approved concept; frequency, despawn and cooldown TBD |
+| Research facility | Periodically produce creature cards from a later-stage facility; propose using an existing approved building such as Bioengineering Institute rather than silently adding a 31st building | Approved concept; facility, timing, stock limit and selection method TBD |
+| Limited-time events | Seasonal/special events offer cards and collection sets | Approved concept; event schedules and release phasing TBD |
+
+Excluded: gene-splicing card rewards and direct card shop/rotating purchase of specific cards. Standard gene-splicing outcomes remain professions only. Mystery packs are paid with existing in-game coins only under the current proposal, never real-money draws; disclose rarity odds before opening. All card sources feed the same duplicate inventory and permanent discovery ledger; each individual reward can be claimed only once. No extra currency or purchasable clones. Existing survey conditions, rarity definitions and exchange sets are not automatically changed; determine access rules for other sources, reward balance and rarity odds during gameplay design. No feature implementation or art has occurred.
 
 ### Proposed discovery system: City Wildlife Surveys
 
 - Unlock survey interface after Farm is constructed; accessible from Gallery or Genesis Laboratory, no new required building or land footprint.
 - Creature habitats are determined by actual placed city decorations and built structures, with population thresholds. A clue (habitat and requirements) is shown for undiscovered species, not the full creature illustration.
-- Eligible surveys are free, one active survey at a time, and use a real-time timer separate from clone generation. Pick a survey target by its clue; on completion receive one card copy and permanently unlock the species in the Gallery if new. Repeat eligible surveys may produce additional copies of the same card (owner-approved duplicates). Deterministic targeted surveys remain the current proposal: no purchase of clues or paid shortcuts. Randomized discovery is not yet decided.
+- Eligible surveys are free, one active survey at a time, and use a real-time timer separate from clone generation. Pick a survey target by its clue; on completion receive one card copy and permanently unlock the species in the Gallery if new. Repeat eligible surveys may produce additional copies of the same card (owner-approved duplicates). Deterministic targeted surveys remain the current proposal: no purchase of clues or paid shortcuts. Other approved sources may be randomized, including mystery packs; odds TBD.
 - Surveys progress offline and stop when ready to claim. The 10h/70% restriction applies to coin earnings only, not this timer. During active survey keep requirements satisfied; removing a required decoration pauses progress until restored (with clear UI warning). A finished survey remains ready even if its habitat changes. Claim once per completed survey; repeat surveys to acquire duplicate copies. Maintain a nonnegative inventory count per card ID, independently of permanent discovery records. This is a draft, not implemented.
 - Creature cards include ID, name, original portrait, habitat, rarity, short lore, discovery condition, discovered date. Rarity reflects progression/requirement difficulty, not probability. Gallery shows silhouettes and unique-species completion, copy counts, filters by habitat/rarity, new unlock markers, set exchange eligibility and a detail page. No gameplay/stat power attached to rarity.
 
@@ -367,7 +381,7 @@ These sample rates and set compositions are provisional; ensure rewards do not d
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
 | 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
 | 20+ decorations | 20 designs approved; prices and happiness provisional pending balance testing; artwork pending |
-| Creature collection and Gallery | 12 test cards and habitat surveys proposed; duplicate cards and set-for-reward exchanges owner-approved; reward specifics/Gallery UI pending |
+| Creature collection and Gallery | 12 test card concepts proposed; seven acquisition methods, duplicate cards and set exchanges owner-approved; detailed reward schedules, odds and Gallery UI pending |
 | Tutorial, balancing, implementation | Pending |
 | Godot/Android build and testing | Pending; no implementation or testing claimed |
 
@@ -399,3 +413,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Decoration phase accepted; creature discovery drafted:** owner confirmed proceeding to creatures. All 20 decorations documented as approved, numbers adjustable. Proposed optional habitat-based deterministic surveys, 12 test/30 launch cards, unique collection without extra currency or economy effects; roster and timers awaiting approval. No code or artwork modified. Next: review creature collection and design Gallery.
 
 - **2026-12-18 — Creature collection revision:** owner requires duplicate card copies and exchanging specific sets/groups for rewards. Updated collection/inventory separation and repeat-survey proposal; sample exchange sets and coin rewards documented for review, not approved or tested. No code/assets modified.
+
+- **2026-12-18 — Creature card acquisition methods selected:** owner approved wildlife surveys, daily rewards, mystery packs, achievements, city sightings, research facility and limited-time events. Explicitly excluded gene-splicing card bonuses and direct card shop. Existing coin-only economy and duplicate-card set exchanges retained. Details and balance pending; no code/art modified.
