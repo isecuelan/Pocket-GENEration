@@ -1,0 +1,488 @@
+{
+  "grid_tile_size": [
+    128,
+    64
+  ],
+  "soil_depth": 12,
+  "projection": "2:1 isometric",
+  "footprint_axis_x": "SE",
+  "footprint_axis_y": "SW",
+  "sprites": [
+    {
+      "file": "PG_base_grass_1x1.png",
+      "material": "grass",
+      "footprint": [
+        1,
+        1
+      ],
+      "width": 128,
+      "height": 76,
+      "surface_height": 64,
+      "soil_thickness": 12,
+      "north_vertex": [
+        64,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_grass_2x1.png",
+      "material": "grass",
+      "footprint": [
+        2,
+        1
+      ],
+      "width": 192,
+      "height": 108,
+      "surface_height": 96,
+      "soil_thickness": 12,
+      "north_vertex": [
+        64,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_grass_1x2.png",
+      "material": "grass",
+      "footprint": [
+        1,
+        2
+      ],
+      "width": 192,
+      "height": 108,
+      "surface_height": 96,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_grass_2x2.png",
+      "material": "grass",
+      "footprint": [
+        2,
+        2
+      ],
+      "width": 256,
+      "height": 140,
+      "surface_height": 128,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_grass_3x2.png",
+      "material": "grass",
+      "footprint": [
+        3,
+        2
+      ],
+      "width": 320,
+      "height": 172,
+      "surface_height": 160,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_grass_2x3.png",
+      "material": "grass",
+      "footprint": [
+        2,
+        3
+      ],
+      "width": 320,
+      "height": 172,
+      "surface_height": 160,
+      "soil_thickness": 12,
+      "north_vertex": [
+        192,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_grass_3x3.png",
+      "material": "grass",
+      "footprint": [
+        3,
+        3
+      ],
+      "width": 384,
+      "height": 204,
+      "surface_height": 192,
+      "soil_thickness": 12,
+      "north_vertex": [
+        192,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_concrete_1x1.png",
+      "material": "concrete",
+      "footprint": [
+        1,
+        1
+      ],
+      "width": 128,
+      "height": 76,
+      "surface_height": 64,
+      "soil_thickness": 12,
+      "north_vertex": [
+        64,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_concrete_2x1.png",
+      "material": "concrete",
+      "footprint": [
+        2,
+        1
+      ],
+      "width": 192,
+      "height": 108,
+      "surface_height": 96,
+      "soil_thickness": 12,
+      "north_vertex": [
+        64,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_concrete_1x2.png",
+      "material": "concrete",
+      "footprint": [
+        1,
+        2
+      ],
+      "width": 192,
+      "height": 108,
+      "surface_height": 96,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_concrete_2x2.png",
+      "material": "concrete",
+      "footprint": [
+        2,
+        2
+      ],
+      "width": 256,
+      "height": 140,
+      "surface_height": 128,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_concrete_3x2.png",
+      "material": "concrete",
+      "footprint": [
+        3,
+        2
+      ],
+      "width": 320,
+      "height": 172,
+      "surface_height": 160,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_concrete_2x3.png",
+      "material": "concrete",
+      "footprint": [
+        2,
+        3
+      ],
+      "width": 320,
+      "height": 172,
+      "surface_height": 160,
+      "soil_thickness": 12,
+      "north_vertex": [
+        192,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_concrete_3x3.png",
+      "material": "concrete",
+      "footprint": [
+        3,
+        3
+      ],
+      "width": 384,
+      "height": 204,
+      "surface_height": 192,
+      "soil_thickness": 12,
+      "north_vertex": [
+        192,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_brick_1x1.png",
+      "material": "brick",
+      "footprint": [
+        1,
+        1
+      ],
+      "width": 128,
+      "height": 76,
+      "surface_height": 64,
+      "soil_thickness": 12,
+      "north_vertex": [
+        64,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_brick_2x1.png",
+      "material": "brick",
+      "footprint": [
+        2,
+        1
+      ],
+      "width": 192,
+      "height": 108,
+      "surface_height": 96,
+      "soil_thickness": 12,
+      "north_vertex": [
+        64,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_brick_1x2.png",
+      "material": "brick",
+      "footprint": [
+        1,
+        2
+      ],
+      "width": 192,
+      "height": 108,
+      "surface_height": 96,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_brick_2x2.png",
+      "material": "brick",
+      "footprint": [
+        2,
+        2
+      ],
+      "width": 256,
+      "height": 140,
+      "surface_height": 128,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_brick_3x2.png",
+      "material": "brick",
+      "footprint": [
+        3,
+        2
+      ],
+      "width": 320,
+      "height": 172,
+      "surface_height": 160,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_brick_2x3.png",
+      "material": "brick",
+      "footprint": [
+        2,
+        3
+      ],
+      "width": 320,
+      "height": 172,
+      "surface_height": 160,
+      "soil_thickness": 12,
+      "north_vertex": [
+        192,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_brick_3x3.png",
+      "material": "brick",
+      "footprint": [
+        3,
+        3
+      ],
+      "width": 384,
+      "height": 204,
+      "surface_height": 192,
+      "soil_thickness": 12,
+      "north_vertex": [
+        192,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_dirt_1x1.png",
+      "material": "dirt",
+      "footprint": [
+        1,
+        1
+      ],
+      "width": 128,
+      "height": 76,
+      "surface_height": 64,
+      "soil_thickness": 12,
+      "north_vertex": [
+        64,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_dirt_2x1.png",
+      "material": "dirt",
+      "footprint": [
+        2,
+        1
+      ],
+      "width": 192,
+      "height": 108,
+      "surface_height": 96,
+      "soil_thickness": 12,
+      "north_vertex": [
+        64,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_dirt_1x2.png",
+      "material": "dirt",
+      "footprint": [
+        1,
+        2
+      ],
+      "width": 192,
+      "height": 108,
+      "surface_height": 96,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_dirt_2x2.png",
+      "material": "dirt",
+      "footprint": [
+        2,
+        2
+      ],
+      "width": 256,
+      "height": 140,
+      "surface_height": 128,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_dirt_3x2.png",
+      "material": "dirt",
+      "footprint": [
+        3,
+        2
+      ],
+      "width": 320,
+      "height": 172,
+      "surface_height": 160,
+      "soil_thickness": 12,
+      "north_vertex": [
+        128,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_dirt_2x3.png",
+      "material": "dirt",
+      "footprint": [
+        2,
+        3
+      ],
+      "width": 320,
+      "height": 172,
+      "surface_height": 160,
+      "soil_thickness": 12,
+      "north_vertex": [
+        192,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    },
+    {
+      "file": "PG_base_dirt_3x3.png",
+      "material": "dirt",
+      "footprint": [
+        3,
+        3
+      ],
+      "width": 384,
+      "height": 204,
+      "surface_height": 192,
+      "soil_thickness": 12,
+      "north_vertex": [
+        192,
+        0
+      ],
+      "origin_convention": "north corner; position relative to 1x1 PNG top-left: (-(height_in_cells-1)*64, 0)"
+    }
+  ]
+}

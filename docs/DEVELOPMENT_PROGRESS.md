@@ -23,8 +23,14 @@ Separate building and ground assets. SW and SE entrance orientations, true 90-de
 All three concepts approved. Final transparent exports, exact geometry and both orientations pending.
 
 ## Progress and next steps
-Road sprites 11/11 and rectangular bases 28/28 previously prepared; binary assets not included in this documentation commit. Residential concepts 3/3 approved. Functional buildings 0/30, jobs 0/60, decorations 0/20 in current tracked design baseline. Creature collection, gallery, UI, Godot integration and testing pending.
-Next: define 30 functional buildings, footprints and jobs; then design assets, gene combinations, clones, decorations, creatures and UI.
+Road sprites 11/11 and rectangular bases 28/28 are uploaded as original transparent PNGs. Residential concepts 3/3 are uploaded as original reference PNGs, not game-ready building sprites. All 42 PNG files were checked against the original Git blob hashes; no regenerated artwork was used. The approved road and base tile layouts were tested with PNG compositing, but not in Godot. Functional buildings 0/30, jobs 0/60, decorations 0/20 in current tracked design baseline. Creature collection, gallery, UI, Godot integration and testing pending.
+Next: finalize the three-tile ∧ base and six directional residential sprites, then define 30 functional buildings, footprints and jobs; design gene combinations, clones, decorations, creatures and UI.
+
+## Repository asset inventory
+- `assets/roads/`: original 11 marked road PNGs; standalone grass is available as `assets/bases/PG_base_grass_1x1.png`.
+- `assets/bases/`: 28 original base PNGs, plus the approved footprint and origin manifest.
+- `assets/concepts/houses/`: original approved Basic, Family, and Luxury Residence concept images. Concept sheets may contain labels, composed grounds, or multiple views; do not import them as final in-game sprites.
+- `docs/ASSET_INDEX.json`: dimensions, byte sizes and Git blob SHAs for the 42 PNGs.
 
 ## AI handoff
 Four Claude accounts share this repository. Before work, pull latest changes and read this baseline and existing project files. Preserve approved standards and existing work; avoid overlapping edits. Use focused commits and document files changed, tests performed, unresolved issues and next steps after each segment. Do not claim assets or features are complete without verification. Obtain owner approval before changing approved designs.

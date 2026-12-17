@@ -1,0 +1,429 @@
+{
+  "source": "Original approved Pocket GENEration art",
+  "total_pngs": 42,
+  "road_sprites": 11,
+  "base_sprites": 28,
+  "house_concepts": 3,
+  "files": [
+    {
+      "path": "assets/bases/PG_base_brick_1x1.png",
+      "size": 11604,
+      "sha": "025cf54c8abe9b5c437a438f20e90ee31861b596",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_brick_1x2.png",
+      "size": 18136,
+      "sha": "fe12d94cd47e4dab0db519c4ee5e80a4f74b2cf0",
+      "dimensions": [
+        192,
+        108
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_brick_2x1.png",
+      "size": 17950,
+      "sha": "f9e60744e98becb032e923816d3a9a441528a9a5",
+      "dimensions": [
+        192,
+        108
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_brick_2x2.png",
+      "size": 33260,
+      "sha": "6fbcb42cefae7741b75999282d9e31f80dcc8617",
+      "dimensions": [
+        256,
+        140
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_brick_2x3.png",
+      "size": 46703,
+      "sha": "111e05ccc44281177c15fac558fcd58fcf35c7f0",
+      "dimensions": [
+        320,
+        172
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_brick_3x2.png",
+      "size": 46872,
+      "sha": "37cf06274e1caf6cd48a6fb9bf60be47735c0f35",
+      "dimensions": [
+        320,
+        172
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_brick_3x3.png",
+      "size": 65586,
+      "sha": "77a33567e4c88d943b67beb691d51e32eeec8c5a",
+      "dimensions": [
+        384,
+        204
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_concrete_1x1.png",
+      "size": 8790,
+      "sha": "50e20ee7d8d5946e036395f9d32b5243789feae8",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_concrete_1x2.png",
+      "size": 12830,
+      "sha": "310246bf6f1c853a89b5db30267a5194116f119a",
+      "dimensions": [
+        192,
+        108
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_concrete_2x1.png",
+      "size": 12700,
+      "sha": "07cec7d2ba0d67a45293e6fd525d70be828c3f5a",
+      "dimensions": [
+        192,
+        108
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_concrete_2x2.png",
+      "size": 23235,
+      "sha": "59b6df00d9494212f1933cbc6c28e01b3affc507",
+      "dimensions": [
+        256,
+        140
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_concrete_2x3.png",
+      "size": 32079,
+      "sha": "0e7b6ce510d52e09acda34eb230aa537e0d76c76",
+      "dimensions": [
+        320,
+        172
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_concrete_3x2.png",
+      "size": 32158,
+      "sha": "ac0577392c2c200eeba84e68f8965c83e4042175",
+      "dimensions": [
+        320,
+        172
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_concrete_3x3.png",
+      "size": 43740,
+      "sha": "65421b821c2492adf7dae9e0c540b2c9ddd7ac2b",
+      "dimensions": [
+        384,
+        204
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_dirt_1x1.png",
+      "size": 11621,
+      "sha": "a181cd0a8e7b5ac6380bba34903f5cccae7e1d0c",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_dirt_1x2.png",
+      "size": 18689,
+      "sha": "61d2cca908e87d07a5cc62885fb442a01ca3f693",
+      "dimensions": [
+        192,
+        108
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_dirt_2x1.png",
+      "size": 18190,
+      "sha": "7ff16833ce92a8e93b399ecede5751984eca87ed",
+      "dimensions": [
+        192,
+        108
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_dirt_2x2.png",
+      "size": 33541,
+      "sha": "eac978ebd28c6a486f8a929477320f67086fe408",
+      "dimensions": [
+        256,
+        140
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_dirt_2x3.png",
+      "size": 47340,
+      "sha": "85a48130505704d4f799536db009b36ae7ab23b1",
+      "dimensions": [
+        320,
+        172
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_dirt_3x2.png",
+      "size": 47119,
+      "sha": "5aebddb90e6fd8ce469ba9d3179ab47dd616ae2a",
+      "dimensions": [
+        320,
+        172
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_dirt_3x3.png",
+      "size": 65956,
+      "sha": "61c3a5501ba1cb683c050ceb51cedb4158d3d4ef",
+      "dimensions": [
+        384,
+        204
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_grass_1x1.png",
+      "size": 16239,
+      "sha": "89e1913e69d42f00e94a5cbd8411c46dc438b194",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_grass_1x2.png",
+      "size": 17821,
+      "sha": "c3d5a2976244ed18d859ae10f6e72ddcb11aeec2",
+      "dimensions": [
+        192,
+        108
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_grass_2x1.png",
+      "size": 17396,
+      "sha": "23792092ec64a276f8830f17c5600deab8cff688",
+      "dimensions": [
+        192,
+        108
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_grass_2x2.png",
+      "size": 43762,
+      "sha": "1f5dea9d29595ec9078869021c5a52045a7f49ae",
+      "dimensions": [
+        256,
+        140
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_grass_2x3.png",
+      "size": 57620,
+      "sha": "07d1e5e32f9d28ade0bd7ff77c9e5fb63c12d0dc",
+      "dimensions": [
+        320,
+        172
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_grass_3x2.png",
+      "size": 57773,
+      "sha": "12d8d4b4effc3aadf9b5c491c9fce7ea649de37d",
+      "dimensions": [
+        320,
+        172
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/bases/PG_base_grass_3x3.png",
+      "size": 71771,
+      "sha": "1e7455096bc41a739e36f8728c65b5c5f2535b16",
+      "dimensions": [
+        384,
+        204
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/concepts/houses/01_Basic_Residence.png",
+      "size": 1580489,
+      "sha": "d0f79d32f485388f871bd0f92464f09ac90b8221",
+      "dimensions": [
+        1774,
+        887
+      ],
+      "status": "approved concept; not game-ready"
+    },
+    {
+      "path": "assets/concepts/houses/02_Family_Residence.png",
+      "size": 1526126,
+      "sha": "2221b62026af35eac7b4344c7cd8e5ea8b982388",
+      "dimensions": [
+        1774,
+        887
+      ],
+      "status": "approved concept; not game-ready"
+    },
+    {
+      "path": "assets/concepts/houses/03_Luxury_Residence.png",
+      "size": 2445478,
+      "sha": "52b267f56c535134495e1647b558b3fef7bdb655",
+      "dimensions": [
+        1536,
+        1024
+      ],
+      "status": "approved concept; not game-ready"
+    },
+    {
+      "path": "assets/roads/01_NW_SE.png",
+      "size": 15147,
+      "sha": "dfbb9ed8f7dbd025fb823d30c8eb2b2ff7979c57",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/02_NE_SW.png",
+      "size": 15116,
+      "sha": "73f31fdd57001d4e0cb5c57c2d4d24b8ffa528ab",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/03_NW_SW.png",
+      "size": 15356,
+      "sha": "1ea059ede1ed6aeaef3a2a08d49ac021f28a60df",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/04_NW_NE.png",
+      "size": 15152,
+      "sha": "2f6e1922d98243f8ad610e621b90671c2b86f072",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/05_NE_SE.png",
+      "size": 15382,
+      "sha": "ac322b43e8634548224eae10e67f8e05aadccf80",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/06_SW_SE.png",
+      "size": 15164,
+      "sha": "16d08057d24c42aa61adb21c18d94b444f9c138e",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/07_NW_SE_SW.png",
+      "size": 14539,
+      "sha": "75cf0b31ffd695686e9d3969a0dee7fc3c3c1f7c",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/08_NW_NE_SE.png",
+      "size": 14575,
+      "sha": "e65f6c8696662203da4f5ca29678603840f5e5e1",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/09_NW_NE_SW.png",
+      "size": 14523,
+      "sha": "7acd5466079b6835ea48f51cfa6074df2ce8130b",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/10_NE_SE_SW.png",
+      "size": 14541,
+      "sha": "1cf57ad0ff5a42ce1f520b96819636c91af90889",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    },
+    {
+      "path": "assets/roads/11_ALL.png",
+      "size": 13888,
+      "sha": "20b33d7d71caba1998fc6638708413e6573d121d",
+      "dimensions": [
+        128,
+        76
+      ],
+      "status": "approved sprite; Godot test pending"
+    }
+  ]
+}
