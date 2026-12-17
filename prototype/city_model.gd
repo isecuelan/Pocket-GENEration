@@ -486,6 +486,18 @@ func clone_seconds()->float:
  if p<150:return 1800
  return 2700 if p<200 else (3600 if p<300 else (5400 if p<500 else 7200))
 
+func blank_error()->String:
+ if ready_count<=0:return "Wait for a ready blank clone."
+ if clones.size()>=housing() or free_home()<0:return "Build another residence first."
+ return ""
+
+func splice_preview(a:String,b:String)->Dictionary:
+ # Unknown results are deliberately not exposed to the display.
+ if not known.has(a) or not known.has(b):return {"status":"locked","job":"","error":"Discover both genes first."}
+ var job:String=recipes.get(pair_key(a,b),"")
+ if job=="":return {"status":"invalid","job":"","error":"No compatible gene combination."}
+ return {"status":"known" if known.has(job) else "new","job":job if known.has(job) else "","error":blank_error()}
+
 func splice(a:String,b:String)->String:
  if not known.has(a) or not known.has(b):return "Discover both genes first."
  var job=recipes.get(pair_key(a,b),"")
@@ -493,14 +505,15 @@ func splice(a:String,b:String)->String:
  return produce(job)
 
 func produce(job:String)->String:
- if ready_count<=0:return "Wait for a ready blank clone."
+ var error=blank_error()
+ if error!="":return error
+ if not profession_categories.has(job):return "Unknown profession."
  var home=free_home()
- if clones.size()>=housing() or home<0:return "Build another residence first."
  ready_count-=1
- if remaining<=0: remaining=clone_seconds()
  var is_new=not known.has(job)
  known[job]=true
  clones.append({"job":job,"building":-1,"home":home,"name":random_tenant_name()})
+ if remaining<=0:remaining=clone_seconds()
  return ("Discovered " if is_new else "Produced ")+job+"!"
 
 func reproduce(job:String)->String:

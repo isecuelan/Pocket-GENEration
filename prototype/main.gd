@@ -103,6 +103,22 @@ var house_remove_button:Button
 var house_confirm_remove:Button
 var gene_a:OptionButton
 var gene_b:OptionButton
+var lab_repro_gene:OptionButton
+var lab_ready:Label
+var lab_timer:Label
+var lab_housing:Label
+var lab_capsules:Array[Label]=[]
+var lab_splice_tab:Button
+var lab_repro_tab:Button
+var lab_splice_view:VBoxContainer
+var lab_repro_view:VBoxContainer
+var lab_preview:Label
+var lab_repro_preview:Label
+var lab_action:Button
+var lab_repro_action:Button
+var lab_notice:Label
+var lab_result:Label
+var lab_mode="splice"
 var confirmation:Button
 var sheet_kind=""
 var toast:Label
@@ -244,7 +260,7 @@ func _ui():
  _create_vacancy_panel()
 
 func _clear_sheet(kind:String,title:String):
- sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null
+ sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_repro_gene=null;lab_capsules.clear()
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
  workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_rotate=null;workplace_sell=null;workplace_sale_confirm=null
@@ -254,7 +270,7 @@ func _clear_sheet(kind:String,title:String):
  build_tabs.visible=kind=="build"
  var residential=kind=="residential"
  var workplace=kind=="workplace"
- var house_popup=residential or kind in ["residence_removal","workplace","worker_picker","workplace_sale"]
+ var house_popup=residential or kind in ["residence_removal","workplace","worker_picker","workplace_sale","lab"]
  normal_sheet_header.visible=not residential and not workplace;residential_header.visible=residential;workplace_header.visible=workplace
  sheet_scroll.custom_minimum_size=Vector2(366 if house_popup else 490,496 if residential else (186 if kind=="build" else 232))
  sheet_content.custom_minimum_size.x=354 if house_popup else 476
@@ -753,13 +769,7 @@ func _open_workplace(i:int):
  selected=i;target_tile=NO_TILE;mode="Inspect"
  var b=city.buildings[i]
  if b.kind=="Genesis Lab":
-  _clear_sheet("lab",b.kind)
-  info=_label(sheet_content,"",17,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  gene_a=OptionButton.new();gene_b=OptionButton.new();gene_a.custom_minimum_size.y=40;gene_b.custom_minimum_size.y=40
-  sheet_content.add_child(gene_a);sheet_content.add_child(gene_b);_refresh_genes()
-  _button(sheet_content,"Splice selected genes",_splice)
-  _button(sheet_content,"Reproduce known gene A",_reproduce)
-  _refresh();queue_redraw();return
+  _open_lab(i);return
  _clear_sheet("workplace",b.kind)
  workplace_title.text=b.kind
  workplace_timer=_button(sheet_content,"",_restart_selected_work)
@@ -898,20 +908,113 @@ func _open_test():
  _button(sheet_content,"Reset test city",func():city=Model.new();speed=1.0;_close_sheet();_say("City reset."))
  _button(sheet_content,"Reset map view",func():zoom=0.49;origin=Vector2(270,305);_close_sheet())
 
+func _lab_selector(parent:Node)->OptionButton:
+ var selector=OptionButton.new()
+ selector.custom_minimum_size=Vector2(0,42);selector.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ selector.fit_to_longest_item=false;selector.clip_text=true
+ selector.get_popup().max_size=Vector2i(356,340)
+ selector.item_selected.connect(func(_index:int):_refresh_lab())
+ parent.add_child(selector)
+ return selector
+
+func _open_lab(i:int):
+ selected=i
+ _clear_sheet("lab","Genesis Lab")
+ sheet.position=Vector2(70,225);sheet.size=Vector2(400,510);sheet.set_deferred("size",Vector2(400,510))
+ sheet_scroll.custom_minimum_size=Vector2(366,438)
+ lab_ready=_label(sheet_content,"",19,Color("bde5a2"))
+ var slots=HBoxContainer.new();slots.add_theme_constant_override("separation",7);sheet_content.add_child(slots)
+ for n in range(3):
+  var capsule=PanelContainer.new();capsule.custom_minimum_size.y=48;capsule.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  capsule.add_theme_stylebox_override("panel",_style(Color("29463d"),Color("59796a")))
+  slots.add_child(capsule)
+  var state=_label(capsule,"",14);state.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  lab_capsules.append(state)
+ lab_timer=_label(sheet_content,"",15,Color("83e1eb"))
+ lab_housing=_label(sheet_content,"",15,Color("d0e3d6"))
+ var tabs=HBoxContainer.new();tabs.add_theme_constant_override("separation",6);sheet_content.add_child(tabs)
+ lab_splice_tab=_button(tabs,"Splice",func():_set_lab_mode("splice"))
+ lab_repro_tab=_button(tabs,"Reproduce",func():_set_lab_mode("reproduce"))
+ for tab in [lab_splice_tab,lab_repro_tab]:
+  tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tab.toggle_mode=true
+ lab_splice_view=VBoxContainer.new();sheet_content.add_child(lab_splice_view)
+ var genes=HBoxContainer.new();genes.add_theme_constant_override("separation",6);lab_splice_view.add_child(genes)
+ var left=VBoxContainer.new();left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;genes.add_child(left)
+ _label(left,"Gene A",13,Color("b0cec0"));gene_a=_lab_selector(left)
+ _label(genes,"+",20,Color("83e1eb"))
+ var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;genes.add_child(right)
+ _label(right,"Gene B",13,Color("b0cec0"));gene_b=_lab_selector(right)
+ lab_preview=_label(lab_splice_view,"",18);lab_preview.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;lab_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ lab_preview.custom_minimum_size.y=48
+ lab_action=_button(lab_splice_view,"Splice • 1 ready clone",_splice)
+ lab_repro_view=VBoxContainer.new();sheet_content.add_child(lab_repro_view)
+ _label(lab_repro_view,"Discovered profession",14,Color("b0cec0"))
+ lab_repro_gene=_lab_selector(lab_repro_view)
+ lab_repro_preview=_label(lab_repro_view,"",16);lab_repro_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;lab_repro_preview.custom_minimum_size.y=48
+ lab_repro_action=_button(lab_repro_view,"Reproduce • 1 ready clone",_reproduce)
+ lab_notice=_label(sheet_content,"",14,Color("f2d18a"));lab_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;lab_notice.custom_minimum_size.y=38
+ lab_result=_label(sheet_content,"",15,Color("bde5a2"));lab_result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ _refresh_genes()
+ _set_lab_mode("splice");_refresh();queue_redraw()
+
+func _lab_gene(selector:OptionButton)->String:
+ return selector.get_item_text(selector.selected) if is_instance_valid(selector) and selector.selected>=0 else ""
+
 func _refresh_genes():
  if not is_instance_valid(gene_a) or not is_instance_valid(gene_b):return
- var old_a=gene_a.get_item_text(gene_a.selected) if gene_a.item_count>0 else "Mayor"
- var old_b=gene_b.get_item_text(gene_b.selected) if gene_b.item_count>0 else "Secretary"
- gene_a.clear();gene_b.clear()
- for job in city.known:
-  gene_a.add_item(job);gene_b.add_item(job)
-  if job==old_a:gene_a.select(gene_a.item_count-1)
-  if job==old_b:gene_b.select(gene_b.item_count-1)
+ var selectors=[gene_a,gene_b,lab_repro_gene]
+ var defaults=["Mayor","Secretary","Mayor"]
+ for i in range(selectors.size()):
+  var selector:OptionButton=selectors[i]
+  var old=_lab_gene(selector)
+  if old=="":old=defaults[i]
+  selector.clear()
+  var jobs=city.known.keys();jobs.sort()
+  for job in jobs:
+   selector.add_item(job)
+   if job==old:selector.select(selector.item_count-1)
+
+func _set_lab_mode(value:String):
+ lab_mode=value;lab_splice_view.visible=value=="splice";lab_repro_view.visible=value=="reproduce"
+ lab_splice_tab.set_pressed_no_signal(value=="splice");lab_repro_tab.set_pressed_no_signal(value=="reproduce")
+ _refresh_lab()
+
+func _lab_time(seconds:float)->String:
+ var total=ceili(maxf(0.0,seconds))
+ return "%d:%02d:%02d"%[total/3600,(total%3600)/60,total%60] if total>=3600 else "%02d:%02d"%[total/60,total%60]
+
+func _lab_map_label()->String:
+ return "Genesis Lab · %d/3 ready"%city.ready_count
+
+func _refresh_lab():
+ if sheet_kind!="lab" or not is_instance_valid(lab_ready):return
+ lab_ready.text="Ready clones  %d/3"%city.ready_count
+ for i in range(lab_capsules.size()):
+  var ready=i<city.ready_count
+  lab_capsules[i].text="Ready" if ready else ("Growing" if i==city.ready_count else "Empty")
+  lab_capsules[i].modulate=Color("bde5a2") if ready else Color("83e1eb") if i==city.ready_count else Color("919e96")
+ lab_timer.text="Storage full • generation paused" if city.ready_count==3 else "Next blank in "+_lab_time(city.remaining)
+ lab_housing.text="Housing %d/%d  •  Professions %d/60"%[city.clones.size(),city.housing(),city.known.size()]
+ var preview=city.splice_preview(_lab_gene(gene_a),_lab_gene(gene_b))
+ if preview.status=="new":lab_preview.text="???  •  Undiscovered profession"
+ elif preview.status=="known":lab_preview.text=preview.job+"  •  Discovered"
+ else:lab_preview.text="No compatible combination"
+ lab_action.disabled=preview.error!=""
+ var reproduce=_lab_gene(lab_repro_gene)
+ lab_repro_preview.text=reproduce+"\n"+city.profession_category(reproduce)
+ var err=city.blank_error()
+ lab_repro_action.disabled=err!="" or not city.known.has(reproduce)
+ lab_notice.text=preview.error if lab_mode=="splice" else err
+ if lab_notice.text=="":lab_notice.text="New clone will move into an available home."
 
 func _splice():
- var r=city.splice(gene_a.get_item_text(gene_a.selected),gene_b.get_item_text(gene_b.selected));_refresh_genes();_say(r)
+ var r=city.splice(_lab_gene(gene_a),_lab_gene(gene_b))
+ lab_result.text=r
+ _refresh_genes();_say(r)
 func _reproduce():
- _say(city.reproduce(gene_a.get_item_text(gene_a.selected)))
+ var r=city.reproduce(_lab_gene(lab_repro_gene))
+ lab_result.text=r;_say(r)
+
 func _say(t:String):
  toast.text=t if t!="" else "Done.";_refresh();queue_redraw()
 func _format(n:int)->String:
@@ -937,14 +1040,9 @@ func _refresh():
  if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
  if sheet_kind=="workplace":_refresh_workplace();return
+ if sheet_kind=="lab":_refresh_lab();return
  if not is_instance_valid(info):return
  if sheet_kind=="expansion":info.text="%d → %d tiles | %s coins"%[city.capacity,city.capacity+10,_format(city.expansion_price())]
- elif sheet_kind=="lab" and selected>=0:
-  var b=city.buildings[selected]
-  info.text="Building: %ds"%ceili(b.remaining) if b.remaining>0 else "Operational"
-  if b.kind=="Genesis Lab":info.text+="\nReady clones: %d/3"%city.ready_count
-  for job in Model.SPECS[b.kind].slots:
-   var s=Model.SPECS[b.kind].slots[job];info.text+="\n%s %d/%d  (%d/s)"%[job,city.slot_count(selected,job),s[0],s[1]]
 
 func center(p:Vector2i)->Vector2:
  return origin+Vector2(64*(p.x-p.y),32*(p.x+p.y))*zoom
@@ -985,7 +1083,8 @@ func _draw():
  for i in range(city.buildings.size()):
   var b=city.buildings[i];var c=center(b.pos)+Vector2(0,-8)
   var label=b.kind if b.remaining<=0 else b.kind+" "+str(ceili(b.remaining))+"s"
-  if city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
+  if b.kind=="Genesis Lab":label=_lab_map_label()
+  elif city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
   elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=" · Tap to work"
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
