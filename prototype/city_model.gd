@@ -2,6 +2,7 @@ extends RefCounted
 class_name CityModel
 
 const SIZE = 8
+const SHUTTLE_CAPACITY=6
 const BASIC_UPGRADE_COSTS=[3000,6000,12000,24000,48000,96000,192000] # provisional documented balance values
 const DIRS = [Vector2i(-1,0), Vector2i(0,-1), Vector2i(1,0), Vector2i(0,1)] # NW NE SE SW
 const ROAD_FILES = {5:"01_NW_SE",10:"02_NE_SW",9:"03_NW_SW",3:"04_NW_NE",6:"05_NE_SE",12:"06_SW_SE",13:"07_NW_SE_SW",7:"08_NW_NE_SE",11:"09_NW_NE_SW",14:"10_NE_SE_SW",15:"11_ALL"}
@@ -135,23 +136,41 @@ func residence_refund(i:int)->int:
  if not is_residence(i):return 0
  return floori(buildings[i].upgrade_spent*0.5)
 
+func shuttle_passengers()->Array[int]:
+ var result:Array[int]=[]
+ for j in range(clones.size()):
+  if clones[j].get("home",-1)==-1:result.append(j)
+ return result
+
+func transfer_error(j:int,destination:int)->String:
+ if j<0 or j>=clones.size():return "Select a tenant."
+ var home:int=clones[j].get("home",-1)
+ if home==destination:return "Already at this destination."
+ if destination==-1:
+  if shuttle_passengers().size()>=SHUTTLE_CAPACITY:return "Shuttle is full."
+  return ""
+ if not is_residence(destination):return "Select a residence."
+ if buildings[destination].remaining>0:return "Residence is under construction."
+ if residents(destination).size()>=SPECS[buildings[destination].kind].beds:return "Residence is full."
+ return ""
+
+func transfer_tenant(j:int,destination:int)->String:
+ var err=transfer_error(j,destination)
+ if err!="":return err
+ clones[j].home=destination
+ # Boarding the shuttle releases the job slot; passengers cannot earn or be assigned.
+ if destination==-1:clones[j].building=-1
+ return ""
+
 func removal_error(i:int)->String:
  if not is_residence(i):return "Select a residence."
  if buildings[i].remaining>0:return "Construction in progress."
- if housing()-int(SPECS[buildings[i].kind].beds)<clones.size():return "Build enough spare housing for all residents first."
+ if not residents(i).is_empty():return "Move all tenants out before removing this house."
  return ""
 
 func remove_residence(i:int)->String:
  var err=removal_error(i)
  if err!="":return err
- # Validate a complete relocation plan before mutating balances or references.
- var places:Array[int]=[]
- for j in range(buildings.size()):
-  if j==i or not is_residence(j) or buildings[j].remaining>0:continue
-  for unused in range(int(SPECS[buildings[j].kind].beds)-residents(j).size()):places.append(j)
- var moving=residents(i)
- if places.size()<moving.size():return "Not enough vacant beds."
- for j in range(moving.size()):clones[moving[j]].home=places[j]
  coins+=residence_refund(i)
  buildings.remove_at(i)
  for c in clones:
@@ -223,7 +242,7 @@ func paint_terrain(kind:String,p:Vector2i)->String:
 func slot_count(i:int,job:String)->int:
  var n=0
  for c in clones:
-  if c.building==i and c.job==job: n+=1
+  if c.building==i and c.job==job and is_residence(c.get("home",-1)): n+=1
  return n
 
 func assign_one(i:int)->String:
@@ -232,7 +251,7 @@ func assign_one(i:int)->String:
  if b.remaining>0: return "Construction is in progress."
  var slots=SPECS[b.kind].slots
  for c in clones:
-  if c.building==-1 and slots.has(c.job) and slot_count(i,c.job)<slots[c.job][0]:
+  if c.building==-1 and is_residence(c.get("home",-1)) and slots.has(c.job) and slot_count(i,c.job)<slots[c.job][0]:
    c.building=i
    return "Assigned "+c.job+"."
  return "No free compatible clone/slot."
@@ -259,7 +278,7 @@ func income()->float:
    staffed+=n
    rate+=n*slots[job][1]
    for c in clones:
-    if c.building==i and c.job==job:rate+=housing_bonus(c)
+    if c.building==i and c.job==job and is_residence(c.get("home",-1)):rate+=housing_bonus(c)
   sum+=rate*(1.5 if max_slots>0 and staffed==max_slots else 1.0)
  return sum
 

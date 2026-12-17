@@ -59,7 +59,7 @@ func _initialize():
    var genes=k.split("|")
    if reach.has(genes[0]) and reach.has(genes[1]) and not reach.has(m.recipes[k]):reach[m.recipes[k]]=true;keep=true
  check(reach.size()==60,"60 genes reachable")
- var full=Model.new();full.clones.append({"job":"Secretary","building":0});full.clones.append({"job":"Janitor","building":0})
+ var full=Model.new();full.build("Basic Residence",Vector2i(0,2),3);full.advance(30);full.clones.append({"job":"Secretary","building":0,"home":3});full.clones.append({"job":"Janitor","building":0,"home":3})
  check(is_equal_approx(full.income(),19.5),"full occupancy +50%")
  var ground=Model.new()
  var terrain_coins=ground.coins
@@ -78,9 +78,11 @@ func _initialize():
  var start_coins=homes.coins
  check(homes.upgrade_price(1)==3000 and homes.upgrade_residence(1)=="" and homes.coins==start_coins-3000 and homes.buildings[1].level==2,"upgrade charges exact trial price")
  check(is_equal_approx(homes.income(),10),"level two adds one coin per employed resident")
- check(homes.residence_refund(1)==1500 and homes.remove_residence(1)!="" and homes.coins==start_coins-3000,"sale blocked without vacant beds and no spend")
+ check(homes.residence_refund(1)==1500 and homes.remove_residence(1)!="" and homes.coins==start_coins-3000,"occupied sale blocked and no spend")
  check(homes.build("Basic Residence",Vector2i(0,2),3)=="" and homes.upgrade_residence(3)!="","unfinished house cannot upgrade")
  homes.advance(30)
+ check(homes.remove_residence(1)!="","occupied sale blocked even with vacant beds")
+ check(homes.transfer_tenant(0,3)=="" and homes.transfer_tenant(1,3)=="","explicit house transfer")
  var sale_coins=homes.coins
  check(homes.remove_residence(1)=="" and homes.coins==sale_coins+1500,"sale refunds half of actual upgrade spend only")
  check(homes.clones[0].home==2 and homes.clones[1].home==2 and homes.clones[0].building==0 and homes.residents(2)==[0,1] and is_equal_approx(homes.income(),8),"relocation preserves employment and removes sold home bonus")
@@ -95,7 +97,8 @@ func _initialize():
  check(is_equal_approx(homes.income(),8),"unemployed resident bonus excluded")
  var maxed=Model.new();maxed.coins=1000000
  maxed.upgrade_residence(1)
- maxed.clones.append({"job":"Secretary","building":0,"home":-1});maxed.clones.append({"job":"Janitor","building":0,"home":-1})
+ maxed.build("Basic Residence",Vector2i(0,2),3);maxed.advance(30)
+ maxed.clones.append({"job":"Secretary","building":0,"home":3});maxed.clones.append({"job":"Janitor","building":0,"home":3})
  check(is_equal_approx(maxed.income(),22.5),"housing bonus included before full occupancy multiplier")
  var demolition=Model.new();demolition.build("Basic Residence",Vector2i(0,2),3);demolition.advance(30)
  var demolition_coins=demolition.coins
@@ -106,6 +109,22 @@ func _initialize():
  indices.advance(30);indices.splice("Mayor","Mayor")
  indices.build("Construction Office",Vector2i(2,0),2);indices.advance(30)
  indices.assign_one(5)
- check(indices.clones[2].building==5 and indices.clones[2].home==3 and indices.remove_residence(1)=="" and indices.clones[2].building==4 and indices.buildings[4].kind=="Construction Office" and indices.clones[2].home==2,"removal remaps later workplace and housing references")
+ check(indices.clones[2].building==5 and indices.clones[2].home==3 and indices.transfer_tenant(0,3)=="" and indices.transfer_tenant(1,4)=="" and indices.remove_residence(1)=="" and indices.clones[2].building==4 and indices.buildings[4].kind=="Construction Office" and indices.clones[2].home==2,"removal remaps later workplace and housing references")
+ var shuttle=Model.new()
+ var balance=shuttle.coins
+ check(shuttle.transfer_tenant(0,-1)=="" and shuttle.shuttle_passengers()==[0] and shuttle.clones[0].building==-1 and is_equal_approx(shuttle.income(),3),"shuttle releases employment and stops income")
+ check(shuttle.assign_one(0)=="No free compatible clone/slot.","shuttle passenger cannot work")
+ check(shuttle.remove_residence(1)!="","one remaining tenant blocks removal")
+ check(shuttle.transfer_tenant(1,-1)=="" and shuttle.remove_residence(1)=="" and shuttle.coins==balance and shuttle.housing()==0 and shuttle.shuttle_passengers().size()==2,"vacant house can be demolished with passengers waiting")
+ check(shuttle.build("Basic Residence",Vector2i(0,2),3)=="" and shuttle.transfer_tenant(0,2)!="","cannot move into incomplete house")
+ shuttle.advance(30)
+ check(shuttle.transfer_tenant(0,2)=="" and shuttle.transfer_tenant(1,2)=="" and shuttle.shuttle_passengers().is_empty(),"shuttle passengers can return to a completed home")
+ check(shuttle.clones[0].building==-1 and shuttle.assign_one(0).begins_with("Assigned"),"rehoused passenger can be reassigned")
+ var cap=Model.new();cap.build("Basic Residence",Vector2i(0,2),3);cap.build("Basic Residence",Vector2i(7,2),3);cap.build("Basic Residence",Vector2i(6,2),3);cap.advance(30)
+ for j in range(6):
+  cap.ready_count=1;cap.produce("Mayor")
+ for j in range(6):check(cap.transfer_tenant(j,-1)=="","board shuttle seat %d"%j)
+ check(cap.shuttle_passengers().size()==6 and cap.transfer_tenant(6,-1)=="Shuttle is full." and cap.clones[6].home>=0,"seventh passenger rejected with home preserved")
+ check(cap.transfer_tenant(6,cap.clones[7].home)!="","full or same housing destination rejected")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)

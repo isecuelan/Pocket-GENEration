@@ -39,7 +39,17 @@ var cancel_button:Button
 var locked_icon:ImageTexture
 var locked_road_icon:ImageTexture
 var info:Label
-var resident_list:Label
+var residential_header:HBoxContainer
+var normal_sheet_header:HBoxContainer
+var residence_title:Label
+var residence_level:Label
+var tenant_grid:GridContainer
+var tenant_cards:Array[Button]=[]
+var resident_note:Label
+var shuttle_button:Button
+var transfer_buttons:Dictionary={}
+var transfer_clone=-1
+var tenant_icon:ImageTexture
 var house_upgrade_button:Button
 var house_remove_button:Button
 var house_confirm_remove:Button
@@ -75,6 +85,7 @@ func _ready():
     var hide=(bit==1 and u>0.0) or (bit==4 and u<0.0) or (bit==2 and v>0.0) or (bit==8 and v<0.0)
     if hide:im.set_pixel(x,y,ground.get_pixel(x,y))
   textures[bit]=ImageTexture.create_from_image(im)
+ tenant_icon=_filled_icon("<circle cx='12' cy='6' r='4'/><path d='M4 23v-5a8 8 0 0 1 16 0v5z'/>")
  locked_icon=_filled_icon("<path d='M2 22V10l7-4v5l7-4v5h3V3h3v19z'/>")
  locked_road_icon=_filled_icon("<path d='M12 3l12 9-12 9L0 12z'/>")
  _ui()
@@ -147,11 +158,17 @@ func _ui():
  _button(controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
  var status=HBoxContainer.new();status.position=Vector2(170,124);status.size.x=350;add_child(status)
  ready_label=_label(status,"",15,Color("afd8c5"))
+ shuttle_button=_button(self,"Shuttle 0/6",_open_shuttle);shuttle_button.position=Vector2(170,160);shuttle_button.size=Vector2(150,42)
  sheet=PanelContainer.new();sheet.position=Vector2(8,597);sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
  var layout=VBoxContainer.new();layout.add_theme_constant_override("separation",4);sheet.add_child(layout)
- var title_row=HBoxContainer.new();layout.add_child(title_row)
- sheet_title=_label(title_row,"",23);sheet_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- _button(title_row,"Close",_close_sheet)
+ normal_sheet_header=HBoxContainer.new();layout.add_child(normal_sheet_header)
+ sheet_title=_label(normal_sheet_header,"",23);sheet_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ _button(normal_sheet_header,"Close",_close_sheet)
+ residential_header=HBoxContainer.new();layout.add_child(residential_header)
+ var close_house=_button(residential_header,"Close",_close_sheet);close_house.custom_minimum_size.x=84
+ residence_title=_label(residential_header,"",22);residence_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;residence_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ residence_level=_label(residential_header,"",17,Color("bde5a2"));residence_level.custom_minimum_size.x=84;residence_level.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ residential_header.hide()
  build_tabs=HBoxContainer.new();build_tabs.add_theme_constant_override("separation",6);layout.add_child(build_tabs)
  var group=ButtonGroup.new()
  for category in ["Residential","Workplaces","Terrain","Decorations"]:
@@ -170,12 +187,17 @@ func _ui():
 
 func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null
- resident_list=null;house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
+ resident_note=null;tenant_grid=null;tenant_cards.clear();transfer_buttons.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
  build_tabs.visible=kind=="build"
- sheet_scroll.custom_minimum_size.y=186 if kind=="build" else 232
+ var residential=kind=="residential"
+ normal_sheet_header.visible=not residential;residential_header.visible=residential
+ sheet_scroll.custom_minimum_size.y=584 if residential else (186 if kind=="build" else 232)
+ sheet.position=Vector2(8,230 if residential else 597)
+ sheet.size=Vector2(524,667 if residential else 300)
+ sheet.set_deferred("size",Vector2(524,667 if residential else 300))
  sheet_scroll.scroll_vertical=0
  for child in sheet_content.get_children():sheet_content.remove_child(child);child.queue_free()
  sheet.show()
@@ -296,15 +318,89 @@ func _confirm_build():
  if error!="":_update_blueprint();return
  _close_sheet();_say("Construction started.")
 
+func _tenant_grid(parent:Node)->GridContainer:
+ var grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6);parent.add_child(grid)
+ return grid
+
+func _tenant_card(parent:Node,j:int)->Button:
+ var b=_button(parent,"",func():_open_transfer(j))
+ b.custom_minimum_size=Vector2(150,70);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ b.add_theme_font_size_override("font_size",14);b.clip_text=true
+ b.add_theme_constant_override("icon_max_width",24)
+ if j>=0:
+  var c=city.clones[j];b.icon=tenant_icon
+  var work="In shuttle" if c.home==-1 else (city.buildings[c.building].kind if c.building>=0 else "Unemployed")
+  b.text=c.job+"\n"+work
+  b.accessibility_name=c.job+" — "+work+" — move tenant"
+ else:
+  b.text="Vacant";b.disabled=true
+ return b
+
+func _populate_resident_cards():
+ if not is_instance_valid(tenant_grid) or not city.is_residence(selected):return
+ for child in tenant_grid.get_children():tenant_grid.remove_child(child);child.queue_free()
+ tenant_cards.clear()
+ var occupants=city.residents(selected)
+ for n in range(int(Model.SPECS[city.buildings[selected].kind].beds)):
+  tenant_cards.append(_tenant_card(tenant_grid,occupants[n] if n<occupants.size() else -1))
+
 func _open_residence(i:int):
  if not city.is_residence(i):return
  selected=i;target_tile=NO_TILE;mode="Inspect"
  _clear_sheet("residential",city.buildings[i].kind)
- info=_label(sheet_content,"",18,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- resident_list=_label(sheet_content,"",16,Color("e9f4eb"));resident_list.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ residence_title.text=city.buildings[i].kind
+ info=_label(sheet_content,"",16,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ var reserved=VBoxContainer.new();reserved.custom_minimum_size.y=374;sheet_content.add_child(reserved)
+ tenant_grid=_tenant_grid(reserved)
+ _populate_resident_cards()
+ sheet_content.add_child(HSeparator.new())
+ resident_note=_label(sheet_content,"",14,Color("f2d18a"));resident_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  house_upgrade_button=_button(sheet_content,"",_upgrade_selected_house)
  house_remove_button=_button(sheet_content,"",_open_house_removal)
  _refresh();queue_redraw()
+
+func _open_shuttle():
+ selected=-1;target_tile=NO_TILE
+ _clear_sheet("shuttle","Shuttle")
+ var occupants=city.shuttle_passengers()
+ _label(sheet_content,"%d/%d passengers · Unable to work"%[occupants.size(),Model.SHUTTLE_CAPACITY],17)
+ tenant_grid=_tenant_grid(sheet_content)
+ for n in range(Model.SHUTTLE_CAPACITY):
+  tenant_cards.append(_tenant_card(tenant_grid,occupants[n] if n<occupants.size() else -1))
+ _refresh()
+
+func _open_transfer(j:int):
+ if j<0 or j>=city.clones.size():return
+ transfer_clone=j
+ var c=city.clones[j]
+ selected=c.home
+ _clear_sheet("tenant_transfer",c.job)
+ info=_label(sheet_content,"",15,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ for i in range(city.buildings.size()):
+  if not city.is_residence(i) or i==c.home:continue
+  var b=city.buildings[i];var beds=Model.SPECS[b.kind].beds
+  var button=_button(sheet_content,"%s (%d,%d) · %d/%d occupied"%[b.kind,b.pos.x+1,b.pos.y+1,city.residents(i).size(),beds],func():_transfer_to(i))
+  button.add_theme_font_size_override("font_size",14)
+  transfer_buttons[i]=button
+ if c.home!=-1:
+  transfer_buttons[-1]=_button(sheet_content,"Move to Shuttle",func():_transfer_to(-1))
+ _button(sheet_content,"Back",_return_to_tenant_source)
+ _refresh()
+
+func _return_to_tenant_source():
+ if transfer_clone<0 or transfer_clone>=city.clones.size():_close_sheet();return
+ var home:int=city.clones[transfer_clone].home
+ if home==-1:_open_shuttle()
+ else:_open_residence(home)
+
+func _transfer_to(destination:int):
+ if sheet_kind!="tenant_transfer":return
+ var previous:int=city.clones[transfer_clone].home
+ var err=city.transfer_tenant(transfer_clone,destination)
+ if err!="":_say(err);return
+ if previous==-1:_open_shuttle()
+ else:_open_residence(previous)
+ _say("Tenant moved. Shuttle passengers cannot work." if destination==-1 else "Tenant moved to residence.")
 
 func _upgrade_selected_house():
  if sheet_kind!="residential":return
@@ -325,31 +421,37 @@ func _confirm_house_removal():
  if sheet_kind!="residence_removal":return
  var err=city.remove_residence(selected)
  if err!="":_say(err);return
- _close_sheet();_say("Residence removed. All residents safely rehoused.")
+ _close_sheet();_say("Vacant residence removed.")
 
 func _refresh_residence():
  if not city.is_residence(selected):return
  var b=city.buildings[selected];var occupants=city.residents(selected);var beds=Model.SPECS[b.kind].beds
  if sheet_kind=="residence_removal":
   var err=city.removal_error(selected)
-  info.text="%s · Level %d\nRefund: %s coins\n%d residents will move to vacant housing. Employment is preserved.%s"%[b.kind,b.level,_format(city.residence_refund(selected)),occupants.size(),"\n"+err if err!="" else ""]
+  info.text="%s · Level %d\nRefund: %s coins\nHouse must be vacant.%s"%[b.kind,b.level,_format(city.residence_refund(selected)),"\n"+err if err!="" else ""]
   house_confirm_remove.disabled=err!=""
   return
- info.text="Level %d/8 · Occupants %d/%d\n+%d coins/sec per employed resident"%[b.level,occupants.size(),beds,b.level-1]
+ residence_level.text="Lv. %d/8"%b.level
+ info.text="Tenants %d/%d · +%d coins/sec per employed tenant"%[occupants.size(),beds,b.level-1]
  if b.remaining>0:info.text+="\nUnder construction: %ds"%ceili(b.remaining)
- var rows:Array[String]=[]
- for j in occupants:
-  var c=city.clones[j];var work:int=c.building
-  rows.append("%s — %s"%[c.job,city.buildings[work].kind if work>=0 and work<city.buildings.size() else "Unemployed"])
- if occupants.size()<beds:rows.append("%d vacant bed%s"%[beds-occupants.size(),"s" if beds-occupants.size()!=1 else ""])
- resident_list.text="\n".join(rows)
  house_upgrade_button.text="Upgrade to Lv.%d · %s coins"%[b.level+1,_format(city.upgrade_price(selected))] if b.level<8 else "Maximum level reached"
  house_upgrade_button.disabled=city.upgrade_error(selected)!=""
  var refund=city.residence_refund(selected)
  house_remove_button.text="Demolish · no refund" if b.level==1 else "Sell · "+_format(refund)+" coins"
  var err=city.removal_error(selected)
  house_remove_button.disabled=err!=""
- if err!="":resident_list.text+="\n"+err
+ resident_note.text=err
+ resident_note.visible=err!=""
+
+func _refresh_transfer():
+ if transfer_clone<0 or transfer_clone>=city.clones.size():return
+ var c=city.clones[transfer_clone];var workplace="Unemployed" if c.building<0 else city.buildings[c.building].kind
+ info.text="Current: %s · %s\nChoose a vacant residence or shuttle."%["Shuttle" if c.home==-1 else city.buildings[c.home].kind,workplace]
+ for i in transfer_buttons:
+  var err=city.transfer_error(transfer_clone,i)
+  transfer_buttons[i].disabled=err!=""
+  transfer_buttons[i].tooltip_text=err
+  if i==-1:transfer_buttons[i].text="Shuttle %d/%d · Releases job"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
 
 func _open_workplace(i:int):
  if i<0:return
@@ -430,6 +532,8 @@ func _refresh():
  happiness_label.text="Happiness  %d/%d"%[happiness,roundi(city.capacity*0.4)]
  tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
  ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
+ shuttle_button.text="Shuttle %d/%d"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
+ if sheet_kind=="tenant_transfer":_refresh_transfer();return
  if sheet_kind=="build":_refresh_build_cards()
  if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
