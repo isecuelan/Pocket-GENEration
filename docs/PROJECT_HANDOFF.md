@@ -198,6 +198,21 @@ This is the prior proposed building database with the most recent revised prices
 
 Stages 1–5 each contain six consecutive buildings. Proposed special Genesis Laboratory is separate from the 30 (starter, clone generation/splicing, no final footprint yet). Proposed rate ranges per slot: foundation 2–6/s, community 4–12/s, urban 8–20/s, modern 15–35/s, futuristic 25–50/s. Prior worked example School: Teacher 8/s x2, Librarian 6/s, Janitor 4/s, Security Guard 5/s; 31/s base and 46.5/s full occupancy. Town Hall example Mayor 5/s, Secretary 3/s each, Janitor 2/s. Other examples: Janitor School 4/s, Hospital 8/s, Mall 10/s. Do not treat examples as locked rates until complete table approved.
 
+### Stage 1 — Town Foundation: approved 2026-12-18
+
+Owner approved the six buildings, their prior table specifications, and the following building-specific income rates and applicable issues. Income is coins/sec per assigned clone before housing/occupancy/maintenance multipliers. Stage 1 approval does not imply playtesting or final economy balance. First Town Hall is free, its list price 15,000 is used for repair calculations; Town Hall remains unique. Construction Office unlocks road construction on completion, regardless of staffing.
+
+| Building | Per-slot rates | Base/full income per sec | Issues | Repair per worker / max |
+|---|---|---:|---|---:|
+| Town Hall | Mayor 5×1; Secretary 3×2; Janitor 2×1 | 13 / 19.5 | Plumbing, fuse | 30 / 120 |
+| Construction Office | Builder 3×2; Carpenter 4×1; Secretary 4×1 | 14 / 21 | Equipment, fuse | 10 / 40 |
+| Farm | Farmer 4×4; Driver 5×1 | 21 / 31.5 | Irrigation, equipment | 15 / 75 |
+| General Store | Merchant 5×1; Cashier 4×1; Stock Clerk 3×1 | 12 / 18 | Plumbing, fuse | 20 / 60 |
+| Workshop | Mechanic 6×2; Carpenter 5×1; Plumber 5×1; Technician 6×1 | 28 / 42 | Equipment, fuse | 30 / 150 |
+| Bakery | Baker 5×2; Cashier 4×1 | 14 / 21 | Oven, fuse | 40 / 120 |
+
+Totals: 24 employment slots, 102 coins/sec base, 153 coins/sec fully staffed without housing upgrades (550,800/hour online, 3,855,600 coins at 70% over 10h offline). Rates and repair costs checked by arithmetic only; the full economy requires simulation. Decision on Sawmill and Excavation Site remains pending.
+
 ## 8. Decorations, expansion and unresolved progression
 
 20+ decorative assets required; only preliminary happiness examples exist: Flower bed +1, Street lamp +1, Bench +1, Small tree +2, Sakura +3, Statue +3, Fountain +4, Playground +5, Community garden +6, Grand monument +8. Values/prices/footprints need balancing against capacity and 20% discount. Prior proposed expansion pricing 150,000 first, +35% each purchase is stale relative to the revised 50,000 starting balance; revisit affordability. Road price similarly TBD. Suggested repair issue types: plumbing, fuse, equipment, roof, ventilation, network, futuristic system/power cell; icons and applicable buildings TBD.
@@ -213,7 +228,7 @@ Stages 1–5 each contain six consecutive buildings. Proposed special Genesis La
 | Gene recipes | Draft; two pair collisions; validate and obtain approval |
 | Housing | Approved 10 footprints/capacities, Lv.1–8 and resale rules; seven later-tier designs now specified; final artwork pending |
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
-| 30 functional buildings | Draft, not final; exact employment rates and maintenance eligibility pending |
+| 30 functional buildings | Stage 1 (6/30) approved with exact rates and issues; stages 2–5 pending |
 | 20+ decorations | Pending full roster, prices, happiness |
 | Creature collection and Gallery | Pending design |
 | Tutorial, balancing, implementation | Pending |
@@ -222,7 +237,7 @@ Stages 1–5 each contain six consecutive buildings. Proposed special Genesis La
 Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 or revised clone character designs, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
 ### Immediate next milestone: functional building database
-1. Start with six Town Foundation buildings; settle roster and whether Sawmill/Excavation Site are replacements or examples; choose early road-unlock structure.
+1. Stage 1 approved; next finalize six Stage 2 Community Development buildings. Resolve whether Sawmill/Excavation Site are future replacements or examples; Construction Office now unlocks roads.
 2. Confirm per-building footprint, material, entrance edge, required gene, population, price, build time, specific job counts and **coins/sec per slot**, repairs and special unlocks; no building above 10 workers. Verify every profession has at least one compatible workplace.
 3. Complete all 30; verify startup has enough housing, jobs, capacity and coins; test progression before finalizing. Decide duplicates milestone and unique exceptions.
 4. Correct gene pair collisions and reconcile profession count; verify all genes reachable; then approve recipes.
@@ -234,3 +249,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 
 - **2026-12-17 — Original asset and geometry baseline:** existing commit 8a69dfb0073c85b6ba4639465cd4d7d5196ab0b5 documents standards; commit 3426d7b0e5cddacfc7d9a78dc6bc5d2d0bee0e95 adds 11 roads, 28 base sprites, 3 approved house concepts, manifests and progress documentation. Earlier baseline reports PNG hash/seam checks; no Godot tests.
 - **2026-12-18 — Gameplay design consolidation:** capture the approved profession roster/categories, Mayor+Secretary, time-only clones, initial roads, 50,000 starting coins, workplace-specific income, duplicate restriction, 10 residential designs, upgrade/resale rules, 70%/10h offline income, maintenance and capacity-scaled happiness. Preserve provisional building and recipe tables and unresolved decisions. New file docs/PROJECT_HANDOFF.md only; prior files unchanged. No code or artwork created, no playtest performed. Next: finalize 30 functional buildings and exact income rates, starting with six foundation buildings.
+
+- **2026-12-18 — Stage 1 Town Foundation approved:** six functional buildings, 24 exact job slots, per-slot rates, applicable maintenance issues/repair fees, Construction Office road unlock and unique Town Hall. Arithmetic totals checked (102/s base, 153/s fully staffed; no housing bonus). No gameplay code, PNGs, or other files changed. Next: Stage 2 Community Development buildings 07–12; full economy simulation pending.
