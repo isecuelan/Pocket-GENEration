@@ -43,7 +43,7 @@ func run():
  check(ui.sheet.visible and ui.mode=="Inspect","unaffordable selection rejected even via direct signal")
  ui.city.coins=saved_coins;ui._refresh_build_cards()
  ui.category_buttons["Workplaces"].pressed.emit()
- check(ui.build_grid.get_child_count()==30 and ui.build_cards["Workshop"].disabled and ui.build_cards["Workshop"].text.is_empty() and ui.build_cards["Workshop"].icon!=null,"locked workplaces are disabled silhouettes")
+ check(ui.build_grid.get_child_count()==31 and ui.build_cards["Workshop"].disabled and ui.build_cards["Workshop"].text.is_empty() and ui.build_cards["Workshop"].icon!=null,"locked workplaces are disabled silhouettes")
  ui.build_cards["Workshop"].pressed.emit()
  check(ui.sheet.visible and ui.mode=="Inspect","locked selection rejected")
  ui.category_buttons["Decorations"].pressed.emit()
@@ -471,7 +471,7 @@ func run():
  check(ui.tenant_cards.size()==10 and ui.sheet.size.x==400 and ui.sheet.position.y+ui.sheet.size.y<960,"10-bed residence adapts popup without exceeding portrait")
  ui._close_sheet();ui.city=preload("res://city_model.gd").new()
  ui._open_build(Vector2i(0,0),"Workplaces")
- check(ui.build_cards.size()==30 and not ui.build_cards.has("Town Hall") and ui.build_cards.has("Civil Registry") and ui.build_cards["Spaceport"].disabled,"all 29 buildable roster workplaces and separate Registry shown")
+ check(ui.build_cards.size()==31 and ui.build_cards.has("Energy Control Center") and not ui.build_cards.has("Town Hall") and ui.build_cards.has("Civil Registry") and ui.build_cards["Spaceport"].disabled,"all 29 buildable roster workplaces and separate Registry shown")
  ui.city.known["Astronaut"]=true;ui._refresh_build_cards()
  check(ui.build_cards["Spaceport"].disabled and ui.build_cards["Spaceport"].text=="" and ui.build_cards["Spaceport"].tooltip_text.contains("Population"),"future workplace still silhouette until population met")
  for person in range(148):ui.city.clones.append({"job":"Mayor","home":-1,"building":-1})
@@ -548,7 +548,7 @@ func run():
  check(ui.sheet.get_global_rect().end.y<=907 and ui.sheet.get_global_rect().end.x<=540,"daily popup portrait bounds")
  var reward_before=ui.city.coins
  ui.reward_claim_button.pressed.emit();await process_frame
- check(ui.city.daily_claim_count==1 and ui.city.coins>=reward_before+2000 and ui.reward_claim_button.disabled and ui.reward_feedback.text.contains("Received:"),"daily claim updates panel and balance")
+ check(ui.city.daily_claim_count==1 and ui.city.coins>=reward_before+2400 and ui.reward_claim_button.disabled and ui.reward_feedback.text.contains("Received:"),"daily claim updates panel and balance")
  ui.reward_claim_button.pressed.emit()
  check(ui.city.daily_claim_count==1,"direct repeated daily signal cannot replay")
  ui.reward_view="Achievements";ui._open_rewards();await process_frame
@@ -559,6 +559,23 @@ func run():
  check(ui.city.card_quantity("C002")==1 and ui.reward_achievement_buttons["A007"].disabled and ui.reward_feedback.text.contains("Petalwing"),"achievement claim and card reveal")
  ui.city.gene_shards=7;ui._refresh()
  check(ui.shards_label.text=="Shards  7","live Gene Shard balance in header")
+ ui._close_sheet()
+ ui.city=preload("res://city_model.gd").new()
+ ui.city.buildings[0].work_left=0
+ ui._open_quick("Daily rewards");await process_frame
+ check(ui.reward_status.text.contains("Max CPS 8") and ui.reward_daily_cells[0].text.contains("2,400 coins"),"daily live Max CPS and coin preview even when work timer expired")
+ ui.city.resign_worker(0,0);ui._refresh_rewards()
+ check(ui.reward_daily_cells[0].text.contains("900 coins"),"daily coin preview changes with staffing")
+ ui._close_sheet();ui.city=preload("res://city_model.gd").new()
+ ui.city._add(ui.city.ENERGY_BUILDING,Vector2i(6,2),3,true)
+ ui.city.buildings[0].work_left=0;ui._map_click(ui.center(Vector2i(6,2)));await process_frame
+ check(ui.sheet_kind=="workplace" and ui.workplace_title.text=="Energy Control Center" and ui.workplace_timer.text.contains("Energize all") and not ui.workplace_timer.disabled,"energy control center opens one-tap citywide action")
+ ui.workplace_timer.pressed.emit()
+ check(ui.city.work_remaining(0)==300 and ui.workplace_timer.disabled and ui.workplace_timer.text.contains("01:00:00"),"one tap activates work and shows one-hour cooldown")
+ ui.speed=10.0;ui._process(1.0);ui.speed=1.0
+ check(ui.city.energize_cooldown==3599 and ui.city.work_remaining(0)==290,"debug 10x speed does not accelerate cooldown")
+ ui.city.advance_energize(44);ui._refresh_workplace()
+ check(ui.workplace_timer.text.contains("00:59:15"),"live cooldown display")
  ui._close_sheet()
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)

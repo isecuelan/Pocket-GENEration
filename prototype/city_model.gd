@@ -4,6 +4,8 @@ class_name CityModel
 const SIZE = 8 # initial side length
 const MAX_MAP_SIZE=64
 const SHUTTLE_CAPACITY=6
+const ENERGY_BUILDING="Energy Control Center"
+const ENERGY_COOLDOWN=3600.0
 const NAME_UNLOCK_BUILDING="Civil Registry"
 const DUPLICATE_UNLOCK_BUILDING="Engineering Center"
 # Approved duration range; individual timings are owner-delegated trial balancing values.
@@ -51,6 +53,7 @@ var profession_categories:Dictionary={}
 var name_rng=RandomNumberGenerator.new()
 var name_edit_unlocked=false
 var duplicate_unlocked:bool=false
+var energize_cooldown:float=0.0
 var maintenance_wait:float=INCIDENT_FIRST
 var maintenance_revision:int=0 # transient UI checkpoint signal
 var maintenance_rng=RandomNumberGenerator.new()
@@ -319,7 +322,7 @@ func build_unlock_error(kind:String)->String:
  if clones.size()<spec.pop: return "Population required: "+str(spec.pop)
  if not spec.has("beds") and not is_decoration_kind(kind) and (not duplicate_unlocked or spec.get("utility",false)):
   for b in buildings:
-   if b.kind==kind: return "Only one copy of Civil Registry." if spec.get("utility",false) else "Complete Engineering Center to unlock duplicates."
+   if b.kind==kind: return "Only one copy of "+kind+"." if spec.get("utility",false) else "Complete Engineering Center to unlock duplicates."
  return ""
 
 func placement_error(kind:String,p:Vector2i,face:int)->String:
@@ -606,7 +609,7 @@ func workplace_multiplier(i:int)->float:
   staffed+=slot_count(i,job)
  return 1.5 if capacity_sum>0 and staffed==capacity_sum else 1.0
 
-func tenant_earnings(j:int,multiplier:float=-1.0,ignore_timer:bool=false)->Dictionary:
+func tenant_earnings(j:int,multiplier:float=-1.0,ignore_timer:bool=false,ignore_maintenance:bool=false)->Dictionary:
  var result={"base":0.0,"housing":0.0,"full_staff":0.0,"total":0.0}
  if j<0 or j>=clones.size():return result
  var c=clones[j];var i:int=c.building
@@ -619,7 +622,7 @@ func tenant_earnings(j:int,multiplier:float=-1.0,ignore_timer:bool=false)->Dicti
  result.housing=float(housing_bonus(c))
  var factor=workplace_multiplier(i) if multiplier<0 else multiplier
  result.full_staff=(result.base+result.housing)*(factor-1.0)
- var health=maintenance_factor(i)
+ var health=1.0 if ignore_maintenance else maintenance_factor(i)
  result.base*=health;result.housing*=health;result.full_staff*=health
  result.total=result.base+result.housing+result.full_staff
  return result
@@ -628,18 +631,51 @@ func work_remaining(i:int)->float:
  if i<0 or i>=buildings.size():return 0.0
  return float(buildings[i].get("work_left",0.0))
 
-func workplace_income(i:int,ignore_timer:bool=false)->float:
+func workplace_income(i:int,ignore_timer:bool=false,ignore_maintenance:bool=false)->float:
  if i<0 or i>=buildings.size():return 0.0
  var result=0.0
  var factor=workplace_multiplier(i)
  for j in range(clones.size()):
-  if clones[j].building==i:result+=tenant_earnings(j,factor,ignore_timer).total
+  if clones[j].building==i:result+=tenant_earnings(j,factor,ignore_timer,ignore_maintenance).total
  return result
 
 func income()->float:
  var result=0.0
  for i in range(buildings.size()):result+=workplace_income(i)
  return result
+
+func max_cps()->float:
+ var total=0.0
+ # Only completed connected workplaces and valid assigned housed workers;
+ # transient work timers and maintenance do not affect potential earnings.
+ for i in range(buildings.size()):
+  total+=workplace_income(i,true,true)
+ return total
+
+func energize_targets()->Array[int]:
+ var targets:Array[int]=[]
+ for i in range(buildings.size()):
+  var b=buildings[i]
+  if workplace_income(i,true,true)>0 and work_remaining(i)<float(WORK_SECONDS.get(b.kind,3600)):
+   targets.append(i)
+ return targets
+
+func energize_error()->String:
+ if not completed_building(ENERGY_BUILDING):return "Complete "+ENERGY_BUILDING+" first."
+ if energize_cooldown>0:return "Citywide energize is cooling down."
+ if energize_targets().is_empty():return "All staffed workplaces already energized."
+ return ""
+
+func energize_all()->String:
+ var err=energize_error()
+ if err!="":return err
+ for i in energize_targets():
+  buildings[i].work_left=float(WORK_SECONDS.get(buildings[i].kind,3600))
+ energize_cooldown=ENERGY_COOLDOWN
+ return ""
+
+func advance_energize(seconds:float)->void:
+ energize_cooldown=maxf(0.0,energize_cooldown-maxf(0.0,seconds))
 
 func restart_work(i:int)->String:
  if i<0 or i>=buildings.size() or SPECS[buildings[i].kind].slots.is_empty():return "Select a workplace."
@@ -665,6 +701,7 @@ func advance_offline(elapsed:float)->float:
  # Event boundaries rather than frame-by-frame simulation: even years away are cheap.
  # Unfinished habitats become eligible only after their construction completes.
  var left=maxf(0.0,elapsed)
+ advance_energize(left)
  var earned=0.0
  while left>0.0:
   var step=left
@@ -790,6 +827,13 @@ func daily_reward_index()->int:
 func daily_available(day:int)->bool:
  return day>=0 and day>daily_last_day
 
+func daily_reward(index:int,rate:float=-1.0)->Dictionary:
+ var reward=Rewards.DAILY[index].duplicate()
+ if reward.get("cps_seconds",0)>0:
+  var potential=max_cps() if rate<0 else rate
+  reward.coins=roundi(potential*int(reward.cps_seconds))
+ return reward
+
 func _apply_reward(reward:Dictionary,token:String)->String:
  var card:String=reward.card
  if card!="":
@@ -801,7 +845,9 @@ func _apply_reward(reward:Dictionary,token:String)->String:
 
 func claim_daily(day:int,expected_count:int)->String:
  if expected_count!=daily_claim_count or not daily_available(day):return "Daily reward already claimed or expired."
- var err=_apply_reward(Rewards.DAILY[daily_reward_index()],"daily-%d"%daily_claim_count)
+ var reward=daily_reward(daily_reward_index())
+ if reward.get("cps_seconds",0)>0 and reward.coins<=0:return "Assign a worker to earn a coin reward."
+ var err=_apply_reward(reward,"daily-%d"%daily_claim_count)
  if err!="":return err
  daily_claim_count+=1;daily_last_day=day
  return ""

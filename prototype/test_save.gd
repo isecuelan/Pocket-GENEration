@@ -220,8 +220,30 @@ func run():
  reward_ui.reward_claim_button.pressed.emit()
  check(reward_ui.city.daily_claim_count==0 and reward_ui.city.coins==old_coins and reward_ui.reward_feedback.text.contains("Save failed"),"failed reward checkpoint rolls back claim and balance")
  reward_ui.saves.blocked=false;reward_ui.reward_claim_button.pressed.emit()
- check(reward_ui.city.daily_claim_count==1 and reward_ui.city.coins==old_coins+2000,"retry succeeds once")
+ check(reward_ui.city.daily_claim_count==1 and reward_ui.city.coins==old_coins+2400,"retry succeeds once")
  root.remove_child(reward_ui);reward_ui.queue_free()
+ var energy_model=Model.new()
+ var old_energy=Store.capture(energy_model);old_energy.erase("energize_cooldown")
+ check(Store.restore(old_energy).energize_cooldown==0,"legacy save starts with available cooldown")
+ energy_model._add(energy_model.ENERGY_BUILDING,Vector2i(6,2),3,true)
+ energy_model.buildings[0].work_left=0;energy_model.energize_all()
+ var energy_store=temp_store()
+ check(energy_store.write(energy_model,meta(),5000),"persist citywide energize and cooldown")
+ var paused_energy=energy_store.load_city(5060).city
+ check(paused_energy.energize_cooldown==3540 and paused_energy.work_remaining(0)==240 and paused_energy.energize_all()!="","offline partial hour settles cooldown and normal work")
+ var elapsed_energy=energy_store.load_city(8600).city
+ check(elapsed_energy.energize_cooldown==0 and elapsed_energy.work_remaining(0)==0 and elapsed_energy.energize_all()=="","offline cooldown expiry permits next manual restart")
+ var bad_energy=Store.capture(elapsed_energy);bad_energy.energize_cooldown=3601
+ check(Store.restore(bad_energy)==null,"invalid cooldown rejected")
+ var energy_ui=load("res://main.tscn").instantiate();energy_ui.save_directory=temp_store().directory;root.add_child(energy_ui)
+ await process_frame
+ energy_ui.city._add(energy_ui.city.ENERGY_BUILDING,Vector2i(6,2),3,true);energy_ui.city.buildings[0].work_left=0
+ energy_ui._open_workplace(3);energy_ui.saves.blocked=true
+ energy_ui.workplace_timer.pressed.emit()
+ check(energy_ui.city.energize_cooldown==0 and energy_ui.city.work_remaining(0)==0,"energize save failure rolls back all timer changes")
+ energy_ui.saves.blocked=false;energy_ui.workplace_timer.pressed.emit()
+ check(energy_ui.city.energize_cooldown==3600 and energy_ui.city.work_remaining(0)==300,"energize retry checkpoints cooldown")
+ root.remove_child(energy_ui);energy_ui.queue_free()
  for dir in dirs:
   for name in DirAccess.get_files_at(dir):DirAccess.remove_absolute(dir.path_join(name))
   DirAccess.remove_absolute(dir)

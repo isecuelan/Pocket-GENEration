@@ -1,12 +1,12 @@
 extends RefCounted
-## Trial fixed rewards; no randomized packs or purchases in this milestone.
+## Trial Max CPS daily multipliers; fixed non-coin and achievement rewards.
 const DAILY=[
- {"coins":2000,"shards":0,"card":""},
+ {"coins":0,"cps_seconds":300,"shards":0,"card":""},
  {"coins":0,"shards":1,"card":""},
  {"coins":0,"shards":0,"card":"C001"},
- {"coins":4000,"shards":0,"card":""},
+ {"coins":0,"cps_seconds":600,"shards":0,"card":""},
  {"coins":0,"shards":2,"card":""},
- {"coins":6000,"shards":0,"card":""},
+ {"coins":0,"cps_seconds":900,"shards":0,"card":""},
  {"coins":0,"shards":2,"card":"C005"}
 ]
 const ACHIEVEMENTS=[

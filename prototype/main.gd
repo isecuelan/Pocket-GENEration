@@ -933,6 +933,16 @@ func _work_time(seconds:float)->String:
 
 func _restart_selected_work():
  if sheet_kind!="workplace":return
+ if selected>=0 and selected<city.buildings.size() and city.buildings[selected].kind==Model.ENERGY_BUILDING:
+  var targets=city.energize_targets()
+  var before=SaveStore.capture(city)
+  var energy_error=city.energize_all()
+  if energy_error!="":toast.text=energy_error;_refresh_workplace();return
+  if not _save_now():
+   city.buildings.assign(before.buildings);city.energize_cooldown=before.energize_cooldown
+   toast.text="Energize failed to save; please retry."
+  else:toast.text="Energized %d workplaces. Cooldown: 1 hour."%targets.size()
+  _refresh();queue_redraw();return
  var err=city.restart_work(selected)
  _say("Work session restarted." if err=="" else err)
 
@@ -973,7 +983,14 @@ func _refresh_workplace():
  var left=city.work_remaining(selected)
  var can_restart=left<=0 and city.workplace_income(selected,true)>0
  workplace_timer.text=("Construction: %ds"%ceili(b.remaining)) if b.remaining>0 else ("Tap to restart work" if can_restart else "Work time "+_work_time(left))
- if utility and b.remaining<=0:workplace_timer.text="Name customization unlocked"
+ if utility and b.remaining<=0:
+  if b.kind==Model.ENERGY_BUILDING:
+   var targets=city.energize_targets()
+   can_restart=city.energize_error()==""
+   workplace_timer.text="Energize all · %d workplaces"%targets.size() if city.energize_cooldown<=0 else "Cooldown · "+_work_time(city.energize_cooldown)
+   if targets.is_empty() and city.energize_cooldown<=0:workplace_timer.text="All staffed workplaces energized"
+   workplace_timer.tooltip_text="Refills staffed workplaces to full work time. Does not repair issues."
+  else:workplace_timer.text="Name customization unlocked"
  workplace_timer.disabled=not can_restart
  _refresh_repair()
  workplace_rotate.disabled=b.remaining>0
@@ -1043,7 +1060,7 @@ func _reward_today()->int:
 
 func _reward_text(item:Dictionary,reveal:bool=false)->String:
  var parts:Array[String]=[]
- if item.coins>0:parts.append(_format(item.coins)+" coins")
+ if item.coins>0 or item.get("cps_seconds",0)>0:parts.append(_format(item.coins)+" coins")
  if item.shards>0:parts.append(str(item.shards)+" Gene Shards")
  if item.card!="":
   var data=city.creature_catalog[item.card]
@@ -1099,14 +1116,17 @@ func _refresh_rewards():
   reward_day_shown=_reward_today();reward_count_shown=city.daily_claim_count
   var index=city.daily_reward_index()
   var available=city.daily_available(reward_day_shown)
-  reward_status.text="Cycle %d  ·  %d/7 claimed"%[floori(city.daily_claim_count/7.0)+1,index]
+  var rate=city.max_cps()
+  reward_status.text="Cycle %d  ·  %d/7 claimed  ·  Max CPS %s"%[floori(city.daily_claim_count/7.0)+1,index,_rate_text(rate)]
+  var reward=city.daily_reward(index,rate)
+  var no_income=reward.get("cps_seconds",0)>0 and reward.coins<=0
   for i in range(reward_daily_cells.size()):
    var label=reward_daily_cells[i]
    var state="Claimed" if i<index else ("Ready" if available else "Tomorrow") if i==index else "Upcoming"
-   label.text="Day %d\n%s\n%s"%[i+1,_reward_text(Model.Rewards.DAILY[i]),state]
+   label.text="Day %d\n%s\n%s"%[i+1,_reward_text(city.daily_reward(i,rate)) if i>=index else "Reward received",state]
    label.modulate=Color("bde5a2") if i==index and available else Color("9bc4b1") if i<index else Color("bac5bf")
-  reward_claim_button.disabled=not available
-  reward_claim_button.text="Claim today's reward" if available else "Clock unavailable" if reward_day_shown<0 else "Already claimed today"
+  reward_claim_button.disabled=not available or no_income
+  reward_claim_button.text=("Assign workers first" if no_income else "Claim today's reward") if available else "Clock unavailable" if reward_day_shown<0 else "Already claimed today"
  else:
   reward_status.text="%d/%d achievements claimed"%[city.achievement_claims.size(),Model.Rewards.ACHIEVEMENTS.size()]
   for id in reward_achievement_buttons:
@@ -1132,7 +1152,7 @@ func _claim_daily_reward():
  if sheet_kind!="rewards" or reward_view!="Daily":return
  var today=_reward_today()
  if today!=reward_day_shown:_refresh_rewards();return
- var reward=Model.Rewards.DAILY[city.daily_reward_index()]
+ var reward=city.daily_reward(city.daily_reward_index())
  var before=SaveStore.capture(city)
  _commit_reward(before,city.claim_daily(today,reward_count_shown),reward)
 
@@ -1718,7 +1738,7 @@ func _format(n:int)->String:
 func _process(delta):
  if suspended:return
  var maintenance_before=city.maintenance_revision
- city.advance(delta*speed);tick+=delta
+ city.advance(delta*speed);city.advance_energize(delta);tick+=delta
  if city.maintenance_revision!=maintenance_before:_save_now()
  save_elapsed+=delta
  if persistence_enabled and save_elapsed>=5.0 and not saves.blocked:

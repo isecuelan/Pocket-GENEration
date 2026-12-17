@@ -4,7 +4,7 @@ const Model=preload("res://city_model.gd")
 const VERSION=1
 const MAGIC="PGSAVE01"
 const MAX_BYTES=16*1024*1024
-const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait","gene_shards","daily_claim_count","daily_last_day","achievement_claims"]
+const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait","gene_shards","daily_claim_count","daily_last_day","achievement_claims","energize_cooldown"]
 var directory:String
 var generation:int=0
 var current_slot:int=-1
@@ -44,7 +44,7 @@ static func restore(state:Variant)->Model:
  if not state.has("maintenance_wait"):
   state=state.duplicate(true);state["maintenance_wait"]=Model.INCIDENT_FIRST
  # Optional additions to existing schema 1. New fields migrate without affecting balances.
- var reward_defaults={"gene_shards":0,"daily_claim_count":0,"daily_last_day":-1,"achievement_claims":{}}
+ var reward_defaults={"gene_shards":0,"daily_claim_count":0,"daily_last_day":-1,"achievement_claims":{},"energize_cooldown":0.0}
  for key in reward_defaults:
   if not state.has(key):
    state=state.duplicate(true);state[key]=reward_defaults[key]
@@ -53,7 +53,7 @@ static func restore(state:Variant)->Model:
  if not state.achievement_claims is Dictionary:return null
  for k in FIELDS:
   if not state.has(k):return null
- if not _number(state.maintenance_wait,0,Model.INCIDENT_MAX_GAP):return null
+ if not _number(state.maintenance_wait,0,Model.INCIDENT_MAX_GAP) or not _number(state.energize_cooldown,0,Model.ENERGY_COOLDOWN):return null
  if not _number(state.coins) or not _integer(state.capacity,30) or not _integer(state.expansion_count) or state.capacity!=30+state.expansion_count*10:return null
  if not _integer(state.ready_count,0,3) or not _number(state.remaining,0,7200) or (state.ready_count==3 and state.remaining!=0) or (state.ready_count<3 and state.remaining<=0):return null
  if not state.roads_unlocked is bool or not state.duplicate_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null

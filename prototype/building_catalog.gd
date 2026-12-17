@@ -36,6 +36,7 @@ const SPECS = {
  "Bioengineering Institute":{"size":Vector2i(3,2),"base":"concrete","cost":12000000,"time":43200,"job":"Bioengineer","pop":120,"slots":{"Bioengineer":[3,45],"Geneticist":[2,42],"Scientist":[2,35],"Researcher":[1,32],"Pharmacist":[1,30]},"stage":5,"id":"W28","issues":["Biolab equipment","ventilation"]},
  "Aerospace Center":{"size":Vector2i(3,3),"base":"concrete","cost":16000000,"time":64800,"job":"Aerospace Engineer","pop":135,"slots":{"Aerospace Engineer":[3,48],"Pilot":[2,35],"Physicist":[1,38],"Mechanic":[1,24],"Energy Engineer":[1,35],"Technician":[1,25]},"stage":5,"id":"W29","issues":["Hangar equipment","power cell"]},
  "Spaceport":{"size":Vector2i(3,3),"base":"concrete","cost":20000000,"time":86400,"job":"Astronaut","pop":150,"slots":{"Astronaut":[3,50],"Pilot":[2,38],"Aerospace Engineer":[2,48],"Security Guard":[1,20],"Technician":[1,28],"Scientist":[1,35]},"stage":5,"id":"W30","issues":["Launch systems","power cell"]},
+ "Energy Control Center":{"size":Vector2i(2,1),"base":"concrete","cost":250000,"time":1800,"job":"Electrician","pop":30,"slots":{},"utility":true},
  "Civil Registry":{"size":Vector2i(1,1),"base":"concrete","cost":30000,"time":300,"job":"Secretary","pop":12,"slots":{},"utility":true},
  "Genesis Lab":{"size":Vector2i(2,2),"base":"concrete","cost":0,"time":0,"job":"","pop":2,"slots":{}},
  "Basic Residence":{"size":Vector2i(1,1),"base":"grass","cost":5000,"time":30,"job":"","pop":2,"beds":2,"slots":{}},
