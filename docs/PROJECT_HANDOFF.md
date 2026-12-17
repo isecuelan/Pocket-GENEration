@@ -15,7 +15,7 @@ After every completed phase or meaningful milestone (design approval, finished a
 
 Original Android city-building and gene-discovery simulation in Godot, with retro-futuristic isometric pixel art and chibi clones. Players acquire clones over time, discover professions through gene combinations, build a city, assign clones to exact employment slots, earn coins, upgrade housing, decorate and expand. Gradual architectural progression from traditional to modern to futuristic.
 
-Release target: 60 discoverable jobs originally requested; current approved roster is 60 total including the two starters (58 discoverable; resolve this distinction with owner before finalizing). 30 functional buildings, 10 residential designs, a separate proposed Genesis Laboratory, at least 20 decorations, creature cards collection and clone/creature Gallery. Coins are the only currency. No completed Godot implementation has been established by this handoff.
+Revised scope (owner decision 2026-12-18): 60 professions for the test build, 150 professions at public release. Working counting convention: totals include Mayor and Secretary, so test has 58 discoverable professions, release has 148; confirm only if owner intends a different convention. Expand the existing roster by 90 professions after validating the test baseline. Keep IDs stable and original recipes compatible as the roster grows. The 30 approved functional buildings are the test baseline; the public release building count and additional employment slots are not yet decided. Every added profession should have an appropriate exact workplace slot; do not silently change the approved 30-building roster. 30 test functional buildings, 10 residential designs, a separate proposed Genesis Laboratory, at least 20 decorations, creature cards collection and clone/creature Gallery. Coins are the only currency. No completed Godot implementation has been established by this handoff.
 
 ## 3. Verified repository baseline / artwork
 
@@ -157,7 +157,7 @@ Order-independent pairs, proposed single result per pair, unlocked genes reusabl
 |059|Aerospace Engineer|Pilot|Physicist|
 |060|Astronaut|Pilot|Astronomer|
 
-Collisions: PG009 vs PG031 (Secretary+Cashier); PG015 vs PG034 (Builder+Mechanic). Resolve logically, verify unordered uniqueness, reachability from starters, absence of circular dependency and all outputs. Exact discoverable count remains an owner decision.
+Collisions: PG009 vs PG031 (Secretary+Cashier); PG015 vs PG034 (Builder+Mechanic). Resolve logically, verify unordered uniqueness, reachability from starters, absence of circular dependency and all outputs. Test roster is 60 total (58 recipes, assuming starters count); release target is 150 total (148 recipes).
 
 ## 7. Functional building database — 30/30 design-approved
 
@@ -285,7 +285,7 @@ Arithmetic checks: 30 buildings, 193 slots, all 60 roster professions appear in 
 |---|---|
 | Grid, roads and base standards | Approved; 11 road and 28 base sprites tracked; composited tests reported, Godot validation pending |
 | Three traditional house concepts | Approved and tracked; final directional exports pending |
-| Profession categories and roster | Approved roster; Secretary substitution and 60-total vs discoverable distinction to reconcile |
+| Profession categories and roster | 60 test roster; public release targets 150 total; 90 additional jobs pending, assuming starters count |
 | Starter professions | Approved Mayor and Secretary |
 | Gene recipes | Draft; two pair collisions; validate and obtain approval |
 | Housing | Approved 10 footprints/capacities, Lv.1–8 and resale rules; seven later-tier designs now specified; final artwork pending |
@@ -296,14 +296,15 @@ Arithmetic checks: 30 buildings, 193 slots, all 60 roster professions appear in 
 | Tutorial, balancing, implementation | Pending |
 | Godot/Android build and testing | Pending; no implementation or testing claimed |
 
-Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 or revised clone character designs, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
+Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 test clone character designs; 150 planned for public release, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
 ### Immediate next milestone: gene recipe validation
-1. Correct the two gene pair collisions and reconcile 60 total versus 60 discoverable; verify unordered pair uniqueness and reachability from Mayor/Secretary; obtain approval.
+1. Correct the two gene pair collisions in the 60-profession test roster; verify unordered pair uniqueness and reachability from Mayor/Secretary; obtain approval. Plan the extensible data model for 150 professions at launch.
 2. Complete 20+ decorations, creatures, Gallery and tutorial; verify startup has enough housing, jobs, capacity and coins.
 3. Simulate early/mid/late economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize numerical balance in centralized configuration.
-4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI, Android performance and release testing.
-5. Update this handoff and commit at each completed milestone.
+4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI and Android performance testing with the 60-profession build.
+5. After test balance is validated, expand to 150 professions for public release: 90 additional original professions, recipes, compatible exact employment slots (new/revised buildings only with approval), character art, Gallery entries and regression tests. Rebalance the larger content set before publication.
+6. Update this handoff and commit at each completed milestone.
 
 ## 10. Milestone log (append chronological entries)
 
@@ -313,3 +314,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Stage 1 Town Foundation approved:** six functional buildings, 24 exact job slots, per-slot rates, applicable maintenance issues/repair fees, Construction Office road unlock and unique Town Hall. Arithmetic totals checked (102/s base, 153/s fully staffed; no housing bonus). No gameplay code, PNGs, or other files changed. Next: Stage 2 Community Development buildings 07–12; full economy simulation pending.
 
 - **2026-12-18 — All five functional-building stages design-approved:** owner approved Stage 2 and delegated Stage 3–5 completion. Added all remaining 24 buildings' rates, issues, fees and duplicate unlock decision to this document. Programmatic arithmetic/coverage checks: 30 buildings, 193 exact slots, 60/60 roster jobs employed somewhere, maximum 10 workers/building, max base 50/s, 3,680/s base and 5,520/s at full staffing. No artwork or gameplay implementation changed; no gameplay tests yet. All numerical values are adjustable after simulation. Next milestone: gene recipes (two conflicts and discoverable count).
+
+- **2026-12-18 — Test vs public release scope revised:** owner specified 60 professions through testing and 150 at publication. Working assumption is that the two starters count toward both totals (58/148 discoveries); new content expansion is 90 jobs. Existing test roster and approved functional buildings unchanged. Plan data-driven expansion, recipes, employment, character assets and Gallery coverage after testing. No code/assets modified.
