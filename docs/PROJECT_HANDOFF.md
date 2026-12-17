@@ -400,7 +400,7 @@ The Gallery is a persistent encyclopedia and collection-management interface ava
 - Test reverse-order gene recipes, starter visibility, category filters, 0-copy discovered state, repeat card grants, overlapping exchanges, failed redemption with insufficient stock, duplicate claim/restart, offline survey return, accessible text/rarity indicators, and portrait layouts on small Android screens.
 - This is a design specification / wireframe plan only, not implemented and not playtested. Exact creature roster/count, art, pack odds, reward values, Gene Shards skip/conversion and optional events remain pending. Do not present prototype visuals as final assets.
 
-## 8C. Tutorial and first-session onboarding — proposed flow (2026-12-18)
+## 8C. Tutorial and first-session onboarding — approved (2026-12-18)
 
 Goal: teach placement, roads, timer-only clone acquisition, splicing, compatible employment and earnings before presenting optional collection or premium systems. Target 5–10 minutes subject to final timers and player pace. No forced ad, premium spending, or purchased blank clones in tutorial. Make tutorial event-driven rather than requiring exact timed taps; allow returning players to skip guidance, retain progress on exit, allow contextual help. Do not block play on optional decoration/Gallery prompts. Defer repair issues during tutorial (proposed); teach repairs on first organic issue after tutorial.
 
@@ -430,6 +430,40 @@ Two additional Basic Residences 10,000 + Construction Office 5,000 + Farm 7,500 
 
 Post-tutorial prompt: encourage players to discover recipes, complete job slots, build larger houses, expand and decorate; introduce maintenance, wildlife surveys, exchange sets and approved card sources when available. Gene Shards not required; teach their use after a natural wait, once premium rules and acquisition are approved. Explain offline income on first return (70%, max 10h), never imply full-rate offline earnings.
 
+## 8D. Economy simulation pass 1 — numerical model (2026-12-18)
+
+Tutorial owner approval recorded. Model runs in-memory arithmetic and a half-minute step model of blank-clone timers; no Godot game or physical placement test. No economic values changed yet. Business rules, legal employment, building unlocks, building construction and actual player purchases are not simultaneously simulated; stage income figures are upper bounds from fully staffing one copy of all buildings up through each stage, with housing Lv.1 and no breakdowns. Population check-in scenarios assume unlimited housing and all available blanks are deployed during 15-minute visits, no separate splicing time, one serial generator, max three ready, timer fixed when generation starts, no premium acceleration, 6 starting deployed clones immediately after tutorial and no ready blanks. Real progress may be slower.
+
+| Stage | Cost of buildings in stage (excludes free starting Town Hall) | Cumulative full income/s | 10h offline at 70% | Cost of next stage |
+|---|---:|---:|---:|---:|
+| 1 | 57,500 | 153 | 3,855,600 | 365,000 |
+| 2 | 365,000 | 435 | 10,962,000 | 2,025,000 |
+| 3 | 2,025,000 | 1,134 | 28,576,800 | 10,600,000 |
+| 4 | 10,600,000 | 2,685 | 67,662,000 | 69,000,000 |
+| 5 | 69,000,000 | 5,520 | 139,104,000 | — |
+
+Full staffing is not guaranteed when first unlocking a stage. Starting income 8/s yields 201,600 coins over 10 offline hours; after tutorial 22/s yields 554,400. Stage 1 maximum overnight income is 10.56× the whole Stage 2 purchase price; Stage 2 night is 5.41× Stage 3; Stage 3 night is 2.70× Stage 4; Stage 4 night is 0.98× Stage 5. Coin inflation is a likely early/mid-game risk; population and capacity are the true constraints. Avoid blindly increasing all prices because unlock thresholds are earlier than complete staffing. Compare actual income/expenses over sessions in Godot or a dedicated stateful simulator; try Stage 2/3 price multipliers only if progression is too cheap. Preserve approved 70% and 10h offline settings.
+
+| Target population | Continuous theoretical minimum from 2 (minutes) | One 15-min visit/day from 6 (days) | Two visits/day (days) | Four visits/day (days) |
+|---|---:|---:|---:|---:|
+| 10 | 4 | 0 | 0 | 0 |
+| 30 | 34 | 1.01 | 0.51 | 0.26 |
+| 60 | 234 | 8 | 4 | 2 |
+| 100 | 759 | 20 | 10 | 5 |
+| 150 | 2259 | 36 | 18 | 9 |
+| 193 | 4194 | 51 | 25.5 | 12.75 |
+| 250 | 7509 | 70 | 35 | 17.5 |
+
+At population 150: 37h39m theoretical continuous minimum from 2; after tutorial 36 days with one 15-minute daily visit, 18 days with two, 9 days with four. At 250: 70/35/17.5 days in those check-in patterns. These are theoretical optimistic projections, not retention predictions; three-ready cap dominates casual pace. Keep time-only acquisition unless owner explicitly chooses otherwise; reconsider high population gates or timer bands after observing tests, especially Tier 3 housing unlocks. Avoid requiring a premium skip in progression.
+
+Additional arithmetic checks:
+- Tutorial 17,000 coins remaining before accrued income, 22/s at end; old unapproved first expansion 150,000 would take ~101 minutes of online earnings with no other spending. Trial recommendation 25,000 first expansion, ~6.1 minutes under same assumptions; retain +10 capacity. Proposed growth factor 1.25 per purchase as a candidate (not adopted). At 30 capacity, tutorial uses 20 tiles excluding Lab; reserve enough to avoid placement deadlock, test actual 8x8 layout and Lab footprint. All 30 functional buildings require 141 deployable tiles before housing, lab and decor; 193 total slots need at least 49 one-tile Tier 3 residences if unlocked, or 97 basic 2-bed houses if using only those. Expansion is material.
+- Basic Residence with 2 employed residents: Lv.2 upgrade 3,000 and +2/sec pays back in 25 online minutes (35.7 minutes at 70%); marginal Lv.8 192,000/+2/sec = 26.67 online hours; cumulative Lv.8 381,000/+14/sec = 7.56 hours (before occupancy multiplier). Full occupancy multiplies housing bonus by 1.5 under draft formula. Early upgrades may be strong but compete with housing/expansion. Preserve values until session-based balancing.
+- Full Town Hall issue costs 120 plus minimum 60s income loss 585 (19.5/s healthy rate) = 705 coins; fully staffed Spaceport repair fee 400,000 plus 18,225 minimum downtime loss = 418,225. Recovery from these costs is ~36s and 11.5m of healthy income, respectively. Waiting longer before repair creates additional lost income; issues should remain infrequent and disabled offline as proposed.
+- Happiness 20 at capacity 50 = 20%; after expansion to 60 = 16.67%. One cheap Flower Bed at 30 capacity gives 1.67%; buying it at 500 pays back after ~30,000 in eligible spending at current capacity. Test decoration opportunity cost and expansion pricing jointly; no free coin loops. Set rewards/card packs can be optional coin sinks/rewards; premium shard pricing/odds and conversion remain TBD.
+
+Next: owner review of first expansion trial and whether the timer curve is acceptable; implement a more complete scenario/placement model or playable Godot prototype. All numerical findings are model outputs, not gameplay verification. No price or timer changes committed in this pass.
+
 ## 9. Progress tracker and next work
 
 | Milestone | State |
@@ -444,16 +478,16 @@ Post-tutorial prompt: encourage players to discover recipes, complete job slots,
 | 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
 | 20+ decorations | 20 designs approved; prices and happiness provisional pending balance testing; artwork pending |
 | Creature collection and Gallery | Seven acquisition methods, duplicates and set exchanges approved; Gallery design accepted; 12 test creature concepts and rewards/odds/implementation pending |
-| Tutorial | First-session sequence drafted; arithmetic feasibility verified; approval, spatial test and timer playtest pending |
-| Economy balancing and implementation | Pending |
+| Tutorial | Owner approved; arithmetic feasibility verified; spatial and timer playtest pending |
+| Economy balancing and implementation | First numerical pass complete; coin inflation, population pacing and first expansion price identified for testing; no game implementation yet |
 | Godot/Android build and testing | Pending; no implementation or testing claimed |
 
 Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 test clone character designs; 150 planned for public release, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
-### Immediate next milestone: approve tutorial, then economy simulation
-1. Review tutorial draft; confirm Lab footprint and splicing duration; remaining creature decisions (card counts/roster, rewards/odds and Gene Shards balance) stay open.
+### Immediate next milestone: review economy model and begin prototype
+1. Review numerical economy pass and trial first expansion price; confirm Lab footprint, splicing duration and premium skip boundaries; remaining creature details stay open.
 2. Verify precise starting map layout and road access, then test the tutorial with final timers and road pricing.
-3. Simulate early/mid/late economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize numerical balance in centralized configuration.
+3. Extend first numerical pass into stateful in-game or dedicated simulation; test actual early/mid/late purchases, staffing, offline behavior, upgrades, repairs, expansion discounts and deadlocks; finalize balance in centralized configuration.
 4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI and Android performance testing with the 60-profession build.
 5. After test balance is validated, expand to 150 professions for public release: 90 additional original professions, recipes, compatible exact employment slots (new/revised buildings only with approval), character art, Gallery entries and regression tests. Rebalance the larger content set before publication.
 6. Update this handoff and commit at each completed milestone.
@@ -484,3 +518,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Gallery design drafted:** three-tab portrait Gallery spec (Professions, Creatures with inventory/pack/survey entries, Exchanges), discovery versus inventory separation, stable IDs, filters, detail views, safe reward transactions and save/validation checklist. Owner review pending; no game UI, artwork or code implemented. Only this handoff updated. Next: tutorial and economy simulation.
 
 - **2026-12-18 — Gallery accepted; first-session tutorial drafted:** owner approved moving on to player onboarding. Documented ten-step optional-guidance sequence with approved road, housing, clone, job and progression rules. Arithmetic feasibility: 33,000 total proposed spend including flower bed, 17,000 coins remaining before income, 6 beds/6 clones, 22/s income, 20 deployable tiles before Lab. Lab footprint, exact 8x8 routing and timings not tested. No code, UI or artwork modified. Next: review tutorial and economy simulation.
+
+- **2026-12-18 — Tutorial approved and economy model pass 1 completed:** owner approved tutorial. Ran programmatic stage income/cost arithmetic and half-minute timer/check-in simulation. Documented potential early coin inflation, storage-limited population pacing, first expansion affordability, housing payback and repair cost examples. Proposed 25,000 first expansion as a trial; no prices changed, no Godot tests or artwork/code modified. Next: review balancing findings and build/test playable foundation.
