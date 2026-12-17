@@ -93,8 +93,8 @@ Owner approved revised 60 roster, then selected Mayor + Secretary as starters. S
 
 Curious, Enchanted, Evil, Resident, Special unused; may reserve for future expansions. Previous eight candidates reserved for later: Harvester, Weaver, Pastry Chef, Fire Inspector, Quantum Engineer, Astrophysicist, Cyberneticist, Biotechnologist.
 
-### Draft gene recipes (not final)
-Order-independent pairs, proposed single result per pair, unlocked genes reusable without consuming existing employed clones, discoveries persist in Gallery. The existing draft has two known pair collisions; DO NOT implement until corrected and validated. PG002 Secretary and PG001 Mayor are starter genes.
+### Validated test gene recipes (awaiting owner approval)
+Order-independent pairs, proposed single result per pair, unlocked genes reusable without consuming existing employed clones, discoveries persist in Gallery. Both former collisions have been repaired and the full recipe graph validated programmatically. Logical recipe quality and gameplay pacing still require owner review and playtesting. PG002 Secretary and PG001 Mayor are starter genes.
 
 | ID | Result | Gene A | Gene B |
 |---|---|---|---|
@@ -126,10 +126,10 @@ Order-independent pairs, proposed single result per pair, unlocked genes reusabl
 |028|Driver|Mechanic|Mechanic|
 |029|Mail Carrier|Driver|Secretary|
 |030|Courier|Mail Carrier|Driver|
-|031|Accountant|Cashier|Secretary|
+|031|Accountant|Cashier|Cashier|
 |032|Banker|Accountant|Merchant|
 |033|Detective|Police Officer|Librarian|
-|034|Electrician|Mechanic|Builder|
+|034|Electrician|Mechanic|Factory Worker|
 |035|Technician|Electrician|Mechanic|
 |036|Scientist|Doctor|Teacher|
 |037|Researcher|Scientist|Librarian|
@@ -157,7 +157,9 @@ Order-independent pairs, proposed single result per pair, unlocked genes reusabl
 |059|Aerospace Engineer|Pilot|Physicist|
 |060|Astronaut|Pilot|Astronomer|
 
-Collisions: PG009 vs PG031 (Secretary+Cashier); PG015 vs PG034 (Builder+Mechanic). Resolve logically, verify unordered uniqueness, reachability from starters, absence of circular dependency and all outputs. Test roster is 60 total (58 recipes, assuming starters count); release target is 150 total (148 recipes).
+Validation: 58 recipe rows, 58 unique unordered pairs and 58 distinct nonstarter outputs; all 60 roster professions reachable from Mayor and Secretary (including both starters). No missing/unknown genes, duplicate pairs, self-dependencies or forward dependencies in listed order; longest dependency chain has 12 steps. Original collisions repaired: Accountant now Cashier+Cashier (Receptionist retains Secretary+Cashier); Electrician now Mechanic+Factory Worker (Plumber retains Builder+Mechanic). The remaining 56 draft combinations were preserved. Test roster is 60 total (58 recipes, assuming starters count); release target is 150 total (148 recipes). This is graph validation, not a guarantee of balanced gameplay or intuitive guesses. Early combinations are necessarily abstract with only two starter genes.
+
+Implementation proposal: stable IDs PG001–PG060 (extend to PG150 at release); sorted input gene IDs form the recipe key, including identical inputs. Select discovered genes without requiring currently employed donor clones; show result availability without exposing undiscovered names. A failed combination or cancelled attempt does not consume a blank clone. Confirming a successful splice consumes one ready blank clone and assigns the result to available housing; if no housing or blank is ready, do not mutate state. First successful splice records recipe/profession in Gallery, repeats produce same profession without rediscovery. Validate inputs, housing, capacity, and ready count atomically, persist state in saves; these UI/transaction details are proposals, not implemented. Keep recipes data-driven, append newer jobs without changing existing IDs, and regression-test all existing combinations when expanding to release roster.
 
 ## 7. Functional building database — 30/30 design-approved
 
@@ -287,7 +289,7 @@ Arithmetic checks: 30 buildings, 193 slots, all 60 roster professions appear in 
 | Three traditional house concepts | Approved and tracked; final directional exports pending |
 | Profession categories and roster | 60 test roster; public release targets 150 total; 90 additional jobs pending, assuming starters count |
 | Starter professions | Approved Mayor and Secretary |
-| Gene recipes | Draft; two pair collisions; validate and obtain approval |
+| Gene recipes | 58/58 validated unique test recipes, all 60 reachable; owner approval and gameplay testing pending |
 | Housing | Approved 10 footprints/capacities, Lv.1–8 and resale rules; seven later-tier designs now specified; final artwork pending |
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
 | 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
@@ -298,8 +300,8 @@ Arithmetic checks: 30 buildings, 193 slots, all 60 roster professions appear in 
 
 Asset production requirement after planning: 20 house directional sprites (10 designs, including 3 traditional concepts already approved), 60 functional building sprites (30 designs), 2 proposed Laboratory sprites = 82 directional structure sprites across 41 designs; special ∧ base, 20+ decorations, 60 test clone character designs; 150 planned for public release, creatures/cards, reusable UI overlays/icons, sound/audio. No need to generate eight separate sprites per house upgrade. Preserve original art.
 
-### Immediate next milestone: gene recipe validation
-1. Correct the two gene pair collisions in the 60-profession test roster; verify unordered pair uniqueness and reachability from Mayor/Secretary; obtain approval. Plan the extensible data model for 150 professions at launch.
+### Immediate next milestone: approve gene recipes, then decorations
+1. Review and approve the validated 58 test recipes (two collisions resolved). Preserve stable IDs for the planned 150-profession launch; confirm splicing transaction/UI rules.
 2. Complete 20+ decorations, creatures, Gallery and tutorial; verify startup has enough housing, jobs, capacity and coins.
 3. Simulate early/mid/late economy (online/offline, upgrades, full occupancy, repairs, expansion discounts), validate no deadlocks/exploits; finalize numerical balance in centralized configuration.
 4. Produce final assets only after design approvals; then Godot core architecture, map/road autotiling and depth sorting, building placement, timers, income, housing, save/load, UI and Android performance testing with the 60-profession build.
@@ -316,3 +318,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — All five functional-building stages design-approved:** owner approved Stage 2 and delegated Stage 3–5 completion. Added all remaining 24 buildings' rates, issues, fees and duplicate unlock decision to this document. Programmatic arithmetic/coverage checks: 30 buildings, 193 exact slots, 60/60 roster jobs employed somewhere, maximum 10 workers/building, max base 50/s, 3,680/s base and 5,520/s at full staffing. No artwork or gameplay implementation changed; no gameplay tests yet. All numerical values are adjustable after simulation. Next milestone: gene recipes (two conflicts and discoverable count).
 
 - **2026-12-18 — Test vs public release scope revised:** owner specified 60 professions through testing and 150 at publication. Working assumption is that the two starters count toward both totals (58/148 discoveries); new content expansion is 90 jobs. Existing test roster and approved functional buildings unchanged. Plan data-driven expansion, recipes, employment, character assets and Gallery coverage after testing. No code/assets modified.
+
+- **2026-12-18 — Gene recipe graph validated:** repaired PG031 Accountant (Cashier+Cashier) and PG034 Electrician (Mechanic+Factory Worker); preserved all other 56 combinations. Programmatic check of 58 unordered pairs, unique outputs, 60/60 roster reachability from starters, topological order and absence of self-dependencies; max dependency depth 12. No artwork/game code modified and no gameplay playtest. Validated candidate awaits owner approval; next design phase is decorations and happiness.
