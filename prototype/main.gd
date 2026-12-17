@@ -50,6 +50,19 @@ var resident_note:Label
 var shuttle_button:Button
 var transfer_clone=-1
 var chosen_tenant=-1
+var tenant_detail:PanelContainer
+var detail_clone=-1
+var detail_name:Label
+var detail_profession:Label
+var detail_workplace:Label
+var detail_earnings:Label
+var detail_bonus:Label
+var detail_rename_hint:Label
+var detail_edit_button:Button
+var detail_edit_row:HBoxContainer
+var detail_name_input:LineEdit
+var detail_save_button:Button
+var detail_back_button:Button
 var house_move_button:Button
 var house_shuttle_button:Button
 var shuttle_tray:PanelContainer
@@ -197,11 +210,12 @@ func _ui():
  confirmation=_action("Confirm build","<path d='M4 12l5 5L20 6'/>",_confirm_build)
  cancel_button=_action("Cancel build","<path d='M6 6l12 12M18 6L6 18'/>",_cancel_active_action)
  _create_shuttle_tray()
+ _create_tenant_detail()
 
 func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
- house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray()
+ house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_tenant_detail()
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
@@ -220,7 +234,7 @@ func _clear_sheet(kind:String,title:String):
  sheet.show()
 
 func _close_sheet():
- _close_shuttle_tray();chosen_tenant=-1;transfer_clone=-1
+ _close_shuttle_tray();_close_tenant_detail();chosen_tenant=-1;transfer_clone=-1
  if Model.SPECS.has(mode) or mode in TERRAIN_OPTIONS:toast.text="Tap an empty tile to build."
  sheet.hide();sheet_kind="";mode="Inspect";selected=-1;target_tile=NO_TILE;move_source=NO_TILE;blueprint_selected=false;_hide_placement_actions();queue_redraw()
 
@@ -348,8 +362,8 @@ func _tenant_card(parent:Node,j:int)->Button:
  if j>=0:
   var c=city.clones[j];b.icon=tenant_icon
   var work="In shuttle" if c.home==-1 else (city.buildings[c.building].kind if c.building>=0 else "Unemployed")
-  b.text=c.job+"\n"+work
-  b.accessibility_name=c.job+" — "+work+" — select tenant"
+  b.text=city.tenant_name(j)+"\n"+c.job
+  b.accessibility_name=city.tenant_name(j)+" — "+c.job+" — "+work+" — details"
   b.toggle_mode=true;b.set_pressed_no_signal(chosen_tenant==j);b.set_meta("tenant_index",j)
   b.set_drag_forwarding(_drag_tenant.bind(j,b),Callable(),Callable())
  else:
@@ -403,10 +417,72 @@ func _select_tenant(j:int):
  chosen_tenant=j
  for b in tenant_cards:
   if b.toggle_mode:b.set_pressed_no_signal(b.get_meta("tenant_index",-1)==j)
- _say("Tenant selected. Choose a move icon or drag to the open shuttle.")
+ _open_tenant_detail(j)
+
+func _create_tenant_detail():
+ tenant_detail=PanelContainer.new();tenant_detail.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12))
+ add_child(tenant_detail);tenant_detail.position=Vector2(100,290);tenant_detail.size=Vector2(340,350)
+ var col=VBoxContainer.new();col.add_theme_constant_override("separation",7);tenant_detail.add_child(col)
+ var art=TextureRect.new();art.texture=tenant_icon;art.custom_minimum_size=Vector2(76,82);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;col.add_child(art)
+ var row=HBoxContainer.new();col.add_child(row)
+ detail_name=_label(row,"",21);detail_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;detail_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ detail_edit_button=_house_icon(row,"Edit tenant name","<path d='M4 16l-1 5 5-1L21 7l-4-4zM14 6l4 4'/>",_begin_name_edit)
+ detail_rename_hint=_label(col,"",13,Color("a8b8aa"));detail_rename_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail_rename_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ detail_edit_row=HBoxContainer.new();col.add_child(detail_edit_row)
+ detail_name_input=LineEdit.new();detail_name_input.max_length=32;detail_name_input.size_flags_horizontal=Control.SIZE_EXPAND_FILL;detail_edit_row.add_child(detail_name_input)
+ detail_save_button=_button(detail_edit_row,"Save",_save_tenant_name)
+ detail_name_input.text_submitted.connect(func(_text):_save_tenant_name())
+ detail_edit_row.hide()
+ col.add_child(HSeparator.new())
+ detail_profession=_label(col,"",16);detail_profession.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail_workplace=_label(col,"",16);detail_workplace.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail_earnings=_label(col,"",20,Color("f8db94"))
+ detail_bonus=_label(col,"",13,Color("bde5a2"));detail_bonus.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail_back_button=_button(col,"Back",_close_tenant_detail)
+ tenant_detail.hide()
+
+func _open_tenant_detail(j:int):
+ if j<0 or j>=city.clones.size():return
+ detail_clone=j;detail_edit_row.hide()
+ tenant_detail.show();_refresh_tenant_detail()
+
+func _close_tenant_detail():
+ if not is_instance_valid(tenant_detail):return
+ tenant_detail.hide();detail_edit_row.hide();detail_clone=-1
+
+func _begin_name_edit():
+ if not city.rename_unlocked() or detail_clone<0:return
+ detail_name_input.text=city.tenant_name(detail_clone)
+ detail_edit_row.show();detail_name_input.grab_focus();detail_name_input.select_all()
+
+func _save_tenant_name():
+ if detail_clone<0:return
+ var err=city.rename_tenant(detail_clone,detail_name_input.text)
+ if err!="":detail_rename_hint.text=err;detail_rename_hint.show();return
+ detail_edit_row.hide()
+ if sheet_kind=="residential":_populate_resident_cards()
+ _refresh_tenant_detail()
+
+func _rate_text(value:float)->String:
+ return str(roundi(value)) if is_equal_approx(value,roundf(value)) else ("%.2f"%value).rstrip("0").rstrip(".")
+
+func _refresh_tenant_detail():
+ if detail_clone<0 or detail_clone>=city.clones.size():return
+ var c=city.clones[detail_clone];var wage=city.tenant_earnings(detail_clone)
+ detail_name.text=city.tenant_name(detail_clone)
+ detail_edit_button.disabled=not city.rename_unlocked()
+ detail_rename_hint.visible=detail_edit_button.disabled or detail_edit_row.visible
+ if detail_edit_button.disabled:detail_rename_hint.text="Complete Civil Registry to edit names."
+ elif not detail_edit_row.visible:detail_rename_hint.text=""
+ detail_profession.text=c.job+" · "+city.profession_category(c.job)
+ detail_workplace.text="Workplace: "+(city.buildings[c.building].kind if c.building>=0 and c.building<city.buildings.size() else "Unemployed")
+ detail_earnings.text="%s (+%s) coins/sec"%[_rate_text(wage.base),_rate_text(wage.housing+wage.full_staff)]
+ detail_bonus.text="Home +%s · Fully staffed +%s"%[_rate_text(wage.housing),_rate_text(wage.full_staff)]
 
 func _move_selected_tenant():
  if sheet_kind!="residential":return
+ _close_tenant_detail()
  if chosen_tenant<0 or chosen_tenant not in city.residents(selected):
   _say("Select a tenant first.");return
  _begin_map_transfer(chosen_tenant)
@@ -414,7 +490,7 @@ func _move_selected_tenant():
 func _begin_map_transfer(j:int):
  if j<0 or j>=city.clones.size():return
  transfer_clone=j;chosen_tenant=-1
- sheet.hide();sheet_kind="";_close_shuttle_tray();selected=-1;target_tile=NO_TILE
+ sheet.hide();sheet_kind="";_close_shuttle_tray();_close_tenant_detail();selected=-1;target_tile=NO_TILE
  mode="Move tenant";_sync_placement_actions()
  _say("Choose a house labeled with a vacancy." if not _vacant_houses().is_empty() else "No completed residence currently has a vacancy.")
 
@@ -499,7 +575,7 @@ func _refresh_shuttle_seats():
   shuttle_seats.append(b)
 
 func _drag_tenant(_at:Vector2,j:int,button:Button)->Variant:
- if not shuttle_tray.visible or sheet_kind!="residential" or j not in city.residents(selected):return null
+ if not shuttle_tray.visible or tenant_detail.visible or sheet_kind!="residential" or j not in city.residents(selected):return null
  var preview=PanelContainer.new();preview.add_theme_stylebox_override("panel",_style(Color("365b46"),Color("bde5a2")));_label(preview,city.clones[j].job,16)
  button.set_drag_preview(preview)
  return {"tenant":j,"source":selected}
@@ -644,6 +720,7 @@ func _refresh():
  tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
  ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
  shuttle_button.text="Shuttle %d/%d"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
+ if is_instance_valid(tenant_detail) and tenant_detail.visible:_refresh_tenant_detail()
  if sheet_kind=="build":_refresh_build_cards()
  if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return

@@ -3,6 +3,9 @@ class_name CityModel
 
 const SIZE = 8
 const SHUTTLE_CAPACITY=6
+const NAME_UNLOCK_BUILDING="Civil Registry"
+const FIRST_NAMES=["Ari","Alex","Amara","Asa","Ava","Bea","Cai","Cora","Dara","Eli","Emi","Ira","Isla","Jules","Kai","Lina","Luca","Mika","Mira","Niko","Nova","Ren","Rin","Sam","Tala","Theo","Yara","Zia"]
+const LAST_NAMES=["Aster","Bello","Cedar","Cruz","Dawn","Eden","Ferrer","Flores","Gale","Hart","Ito","Jade","Kim","Lane","Lin","Lopez","Mori","Nova","Ortega","Reed","Rivera","Santos","Sol","Stone","Uy","Vale","Wren","Yu"]
 const BASIC_UPGRADE_COSTS=[3000,6000,12000,24000,48000,96000,192000] # provisional documented balance values
 const DIRS = [Vector2i(-1,0), Vector2i(0,-1), Vector2i(1,0), Vector2i(0,1)] # NW NE SE SW
 const ROAD_FILES = {5:"01_NW_SE",10:"02_NE_SW",9:"03_NW_SW",3:"04_NW_NE",6:"05_NE_SE",12:"06_SW_SE",13:"07_NW_SE_SW",7:"08_NW_NE_SE",11:"09_NW_NE_SW",14:"10_NE_SE_SW",15:"11_ALL"}
@@ -24,12 +27,17 @@ var buildings:Array[Dictionary] = []
 var clones:Array[Dictionary] = []
 var known:Dictionary = {"Mayor":true,"Secretary":true}
 var recipes:Dictionary = {}
+var profession_categories:Dictionary={}
+var name_rng=RandomNumberGenerator.new()
+var name_edit_unlocked=false
 var ready_count:int = 0
 var remaining:float = 30.0
 var roads_unlocked:bool = false
 var expansion_count:int = 0
 
 func _init():
+ name_rng.randomize()
+ profession_categories=JSON.parse_string(FileAccess.get_file_as_string("res://data/profession_categories.json"))
  var rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/recipes.json"))
  for r in rows:
   recipes[pair_key(r.a,r.b)] = r.job
@@ -39,8 +47,8 @@ func _init():
  _add("Town Hall",Vector2i(4,1),3,true)
  _add("Basic Residence",Vector2i(1,2),3,true)
  _add("Genesis Lab",Vector2i(1,4),2,true)
- clones.append({"job":"Mayor","building":0,"home":1})
- clones.append({"job":"Secretary","building":0,"home":1})
+ clones.append({"job":"Mayor","building":0,"home":1,"name":random_tenant_name()})
+ clones.append({"job":"Secretary","building":0,"home":1,"name":random_tenant_name()})
 
 static func pair_key(a:String,b:String)->String:
  var v = [a,b]
@@ -275,23 +283,65 @@ func unassign_one(i:int)->String:
    return "Unassigned "+c.job+"."
  return "No assigned staff."
 
+func random_tenant_name()->String:
+ return FIRST_NAMES[name_rng.randi_range(0,FIRST_NAMES.size()-1)]+" "+LAST_NAMES[name_rng.randi_range(0,LAST_NAMES.size()-1)]
+
+func tenant_name(j:int)->String:
+ if j<0 or j>=clones.size():return ""
+ return clones[j].get("name",clones[j].job)
+
+func profession_category(job:String)->String:
+ return profession_categories.get(job,"Uncategorized")
+
+func rename_unlocked()->bool:
+ if not name_edit_unlocked:
+  for b in buildings:
+   if b.kind==NAME_UNLOCK_BUILDING and b.remaining<=0:name_edit_unlocked=true;break
+ return name_edit_unlocked
+
+func rename_tenant(j:int,new_name:String)->String:
+ if not rename_unlocked():return "Complete the Civil Registry to unlock names."
+ if j<0 or j>=clones.size():return "Select a tenant."
+ var clean=new_name.strip_edges()
+ if clean.is_empty() or clean.length()>32:return "Use 1–32 characters."
+ for i in range(clean.length()):
+  if clean.unicode_at(i)<32 or clean.unicode_at(i)==127:return "Use a single-line name."
+ clones[j].name=clean
+ return ""
+
+func workplace_multiplier(i:int)->float:
+ if i<0 or i>=buildings.size():return 1.0
+ var slots=SPECS[buildings[i].kind].slots
+ var capacity_sum=0
+ var staffed=0
+ for job in slots:
+  capacity_sum+=slots[job][0]
+  staffed+=slot_count(i,job)
+ return 1.5 if capacity_sum>0 and staffed==capacity_sum else 1.0
+
+func tenant_earnings(j:int,multiplier:float=-1.0)->Dictionary:
+ var result={"base":0.0,"housing":0.0,"full_staff":0.0,"total":0.0}
+ if j<0 or j>=clones.size():return result
+ var c=clones[j];var i:int=c.building
+ if not is_residence(c.get("home",-1)) or i<0 or i>=buildings.size():return result
+ var b=buildings[i]
+ if b.remaining>0 or not roads.has(entrance_road(b)):return result
+ var slots=SPECS[b.kind].slots
+ if not slots.has(c.job):return result
+ result.base=float(slots[c.job][1])
+ result.housing=float(housing_bonus(c))
+ var factor=workplace_multiplier(i) if multiplier<0 else multiplier
+ result.full_staff=(result.base+result.housing)*(factor-1.0)
+ result.total=result.base+result.housing+result.full_staff
+ return result
+
 func income()->float:
  var sum:float=0.0
- for i in range(buildings.size()):
-  var b=buildings[i]
-  if b.remaining>0 or not roads.has(entrance_road(b)): continue
-  var slots=SPECS[b.kind].slots
-  var max_slots=0
-  var staffed=0
-  var rate:float=0
-  for job in slots:
-   var n=slot_count(i,job)
-   max_slots+=slots[job][0]
-   staffed+=n
-   rate+=n*slots[job][1]
-   for c in clones:
-    if c.building==i and c.job==job and is_residence(c.get("home",-1)):rate+=housing_bonus(c)
-  sum+=rate*(1.5 if max_slots>0 and staffed==max_slots else 1.0)
+ var multipliers:Dictionary={}
+ for j in range(clones.size()):
+  var i:int=clones[j].building
+  if not multipliers.has(i):multipliers[i]=workplace_multiplier(i)
+  sum+=tenant_earnings(j,multipliers[i]).total
  return sum
 
 func clone_seconds()->float:
@@ -319,7 +369,7 @@ func produce(job:String)->String:
  if remaining<=0: remaining=clone_seconds()
  var is_new=not known.has(job)
  known[job]=true
- clones.append({"job":job,"building":-1,"home":home})
+ clones.append({"job":job,"building":-1,"home":home,"name":random_tenant_name()})
  return ("Discovered " if is_new else "Produced ")+job+"!"
 
 func reproduce(job:String)->String:
@@ -335,6 +385,7 @@ func advance(delta:float)->void:
    if b.remaining>0:
     b.remaining=maxf(0.0,b.remaining-step)
     if b.remaining==0 and b.kind=="Construction Office": roads_unlocked=true
+    if b.remaining==0 and b.kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
   if ready_count<3:
    remaining-=step
    if remaining<=0:
