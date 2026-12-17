@@ -5,6 +5,7 @@ const BUILD_OPTIONS=["Basic Residence","Construction Office","Farm","General Sto
 const TERRAIN_OPTIONS=["Grass","Plains","New road"]
 const NO_TILE=Vector2i(-1,-1)
 var city=Model.new()
+var expansion_button:Button
 var persistence_enabled=true
 var save_directory="user://pocket_generation"
 var saves:SaveStore
@@ -348,7 +349,7 @@ func _set_build_category(category:String):
  build_cards.clear()
  var options=BUILD_OPTIONS.duplicate()
  for kind in Model.SPECS:
-  if Model.is_decoration_kind(kind):options.append(kind)
+  if Model.is_decoration_kind(kind) or (Model.SPECS[kind].has("beds") and kind not in options):options.append(kind)
  for kind in options:
   var group="Terrain" if kind in TERRAIN_OPTIONS else ("Decorations" if Model.is_decoration_kind(kind) else ("Residential" if Model.SPECS[kind].has("beds") else "Workplaces"))
   if category!=group:continue
@@ -387,7 +388,7 @@ func _refresh_build_cards():
    b.tooltip_text=_unlock_error(kind)
   else:
    var footprint=Vector2i.ONE if kind in TERRAIN_OPTIONS else city.footprint(kind,face)
-   var detail="%d×%d"%[footprint.x,footprint.y]
+   var detail="3-tile ∧" if kind not in TERRAIN_OPTIONS and Model.SPECS[kind].get("vee",false) else "%d×%d"%[footprint.x,footprint.y]
    if kind not in TERRAIN_OPTIONS and Model.SPECS[kind].has("beds"):detail+=" · %d residents"%Model.SPECS[kind].beds
    if Model.is_decoration_kind(kind):detail+="\n+%d happiness"%Model.SPECS[kind].happiness
    b.text="%s\n%s coins · %s"%["Road" if kind=="New road" else kind,_format(_price(kind)),detail]
@@ -480,7 +481,9 @@ func _open_residence(i:int):
  if not city.is_residence(i):return
  selected=i;target_tile=NO_TILE;mode="Inspect"
  _clear_sheet("residential",city.buildings[i].kind)
- residence_title.text=city.buildings[i].kind
+ residence_title.text=city.buildings[i].kind;residence_title.tooltip_text=residence_title.text
+ residence_title.add_theme_font_size_override("font_size",15 if residence_title.text.length()>20 else 20)
+ residence_title.clip_text=true
  info=_label(sheet_content,"",14,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  tenant_area=VBoxContainer.new();sheet_content.add_child(tenant_area)
  tenant_grid=_tenant_grid(tenant_area)
@@ -969,8 +972,8 @@ func _open_road(p:Vector2i):
 func _open_expansion():
  selected=-1;target_tile=NO_TILE;mode="Inspect";move_source=NO_TILE
  _clear_sheet("expansion","Expand capacity")
- info=_label(sheet_content,"",18);_button(sheet_content,"Purchase +10 deployable tiles",func():_say(city.expand()))
- _label(sheet_content,"Physical map remains 8×8 in this prototype.",14,Color("9bc4b1"))
+ info=_label(sheet_content,"",18);expansion_button=_button(sheet_content,"Purchase +10 deployable tiles",func():_say(city.expand()))
+ _label(sheet_content,"Roads and terrain do not consume capacity.",14,Color("9bc4b1"))
  _refresh()
 
 func _open_quick(kind:String):
@@ -1580,7 +1583,11 @@ func _refresh():
  if sheet_kind=="surveys":_refresh_surveys();return
  if sheet_kind in ["lab","lab_splice"]:_refresh_lab();return
  if not is_instance_valid(info):return
- if sheet_kind=="expansion":info.text="%d → %d tiles | %s coins\nHappiness discount: %.2f%%"%[city.capacity,city.capacity+10,_format(city.expansion_price()),city.happiness_discount()*100]
+ if sheet_kind=="expansion":
+  var n=city.map_size()
+  info.text="%d → %d tiles | %s coins\nHappiness discount: %.2f%%\nMap %d×%d → %d×%d"%[city.capacity,city.capacity+10,_format(city.expansion_price()),city.happiness_discount()*100,n,n,n+1,n+1] if city.expansion_available() else "Prototype map limit: %d×%d"%[n,n]
+  expansion_button.disabled=not city.expansion_available() or city.coins<city.expansion_price()
+  expansion_button.text="Purchase +10 deployable tiles" if city.expansion_available() else "Map limit reached"
  elif sheet_kind=="decoration" and city.is_decoration(selected):
   var spec=Model.SPECS[city.buildings[selected].kind]
   info.text="+%d happiness · %d tile(s)\nCity discount: %.2f%%"%[spec.happiness,spec.size.x*spec.size.y,city.happiness_discount()*100]
@@ -1599,12 +1606,17 @@ func _draw():
  draw_rect(Rect2(Vector2.ZERO,size),Color("172d28"))
  if textures.is_empty():return
  # Draw back to front: closer SW/SE cells cover the rear shared soil.
- for layer in range(15):
-  for x in range(8):
+ var n=city.map_size()
+ var occupied={}
+ for i in range(city.buildings.size()):
+  for p in city.building_cells(city.buildings[i]):occupied[p]=i
+ var visible_rect=Rect2(Vector2(-128,-96),size+Vector2(256,192))
+ for layer in range(2*n-1):
+  for x in range(maxi(0,layer-n+1),mini(n-1,layer)+1):
    var y=layer-x
-   if y<0 or y>=8:continue
    var p=Vector2i(x,y);var c=center(p)
-   var i=city.building_at(p)
+   if not visible_rect.has_point(c):continue
+   var i:int=occupied.get(p,-1)
    var t:Texture2D=textures[city.terrain.get(p,"grass")]
    if city.roads.has(p):t=textures[city.road_mask(p)]
    elif i>=0:t=textures[Model.SPECS[city.buildings[i].kind].base]
@@ -1624,6 +1636,7 @@ func _draw():
      draw_circle(end,4,Color("f8df85"))
  for i in range(city.buildings.size()):
   var b=city.buildings[i];var c=center(b.pos)+Vector2(0,-8)
+  if not visible_rect.has_point(c):continue
   var label=b.kind if b.remaining<=0 else b.kind+" "+str(ceili(b.remaining))+"s"
   if city.is_decoration(i):label+=" · +%d"%Model.SPECS[b.kind].happiness
   elif b.kind=="Genesis Lab":label=_lab_map_label()
@@ -1635,9 +1648,8 @@ func _draw():
  if mode=="Move tenant":
   for i in _vacant_houses():
    var b=city.buildings[i]
-   for x in range(b.size.x):
-    for y in range(b.size.y):
-     var d=diamond(center(b.pos+Vector2i(x,y)));d.append(d[0]);draw_polyline(d,Color("b6efa3"),2.5)
+   for p in city.building_cells(b):
+    var d=diamond(center(p));d.append(d[0]);draw_polyline(d,Color("b6efa3"),2.5)
    var r=_vacancy_label_rect(i)
    draw_rect(r,Color("365f3d"))
    draw_string(ThemeDB.fallback_font,r.position+Vector2(6,17),_vacancy_text(i),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("d5ffcd"))
@@ -1645,11 +1657,11 @@ func _draw():
   var valid=true
   if Model.SPECS.has(mode):valid=_preview_error()==""
   var s=city.footprint(mode,face) if Model.SPECS.has(mode) else Vector2i.ONE
-  for x in range(s.x):
-   for y in range(s.y):
-    var d=diamond(center(target_tile+Vector2i(x,y)))
-    if Model.SPECS.has(mode):draw_colored_polygon(d,Color(0.15,0.78,0.92,0.32) if valid else Color(0.9,0.22,0.25,0.32))
-    d.append(d[0]);draw_polyline(d,Color("b9f0c7") if valid else Color("ef7777"),2)
+  var cells=city.footprint_cells(mode,target_tile,face) if Model.SPECS.has(mode) else [target_tile]
+  for p in cells:
+   var d=diamond(center(p))
+   if Model.SPECS.has(mode):draw_colored_polygon(d,Color(0.15,0.78,0.92,0.32) if valid else Color(0.9,0.22,0.25,0.32))
+   d.append(d[0]);draw_polyline(d,Color("b9f0c7") if valid else Color("ef7777"),2)
   if Model.SPECS.has(mode) and not Model.is_decoration_kind(mode):
    var door=city.door_tile({"pos":target_tile,"size":s,"face":face})
    var dc=center(door);var edge=(dc+center(door+Model.DIRS[face]))/2.0

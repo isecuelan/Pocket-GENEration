@@ -103,6 +103,31 @@ func run():
  var bytes=var_to_bytes({"version":99})
  f=FileAccess.open(future.path(0),FileAccess.WRITE);f.store_buffer(Store.MAGIC.to_ascii_buffer());f.store_buffer(Store._digest(bytes));f.store_buffer(bytes);f.close()
  check(future.load_city(6000).status=="unsupported" and not future.write(Model.new(),meta(),6000),"future schema protected from downgrade")
+ var expanded=Model.new()
+ expanded.coins=10000000;expanded.expand();expanded.expand();expanded.roads_unlocked=true
+ expanded.add_road(Vector2i(9,7));expanded.add_road(Vector2i(8,0))
+ # Explicit fixture for large footprints without simulating 30 population.
+ expanded._add("Luxury Residence",Vector2i(7,7),2,true)
+ expanded._add("Flower Bed",Vector2i(8,8),3,true)
+ expanded._add("Family Residence",Vector2i(7,0),2,true)
+ expanded._add("Family Residence",Vector2i(7,4),2,true)
+ # second Family needs its own road (8,4); no persisted cell overlap.
+ expanded.add_road(Vector2i(8,4))
+ var es=temp_store()
+ check(es.write(expanded,meta(),7000),"expanded map and repeated residential types pass save validation")
+ var el=Store.new(es.directory).load_city(7000)
+ check(el.status=="loaded" and el.city.map_size()==10 and el.city.capacity==50 and Store.capture(el.city)==Store.capture(expanded),"map bounds derived from existing v1 expansion count and exact snapshot")
+ check(el.city.building_at(Vector2i(8,8))!=el.city.building_at(Vector2i(7,7)) and el.city.tile_used()==17,"V footprint with independent missing corner reloads correctly")
+ var old=Model.new();old.expansion_count=2;old.capacity=50
+ var migration=Store.restore(Store.capture(old))
+ check(migration!=null and migration.map_size()==10 and migration.roads==old.roads and migration.buildings==old.buildings,"legacy v1 capacity-only save opens expanded map without coordinate shift")
+ var crowded=Model.new();crowded.expansion_count=10;crowded.capacity=130;crowded.coins=1e7
+ for x in range(18):
+  for y in range(18):
+   if crowded.buildings.size()<70 and crowded.building_at(Vector2i(x,y))==-1 and not crowded.roads.has(Vector2i(x,y)):crowded.build("Flower Bed",Vector2i(x,y),3)
+ var crowd_save=temp_store()
+ check(crowded.buildings.size()==70 and crowd_save.write(crowded,meta(),7100),"expanded saves accept more than 64 structures")
+ check(crowd_save.load_city(7100).city.buildings.size()==70,"large city restores without losing decorations")
  var summary_save=temp_store()
  check(summary_save.write(Model.new(),meta(),Time.get_unix_time_from_system()-60),"seed previous-session save on disk")
  var summary_ui=load("res://main.tscn").instantiate()

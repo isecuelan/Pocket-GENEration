@@ -1,7 +1,8 @@
 extends RefCounted
 class_name CityModel
 
-const SIZE = 8
+const SIZE = 8 # initial side length
+const MAX_MAP_SIZE=64
 const SHUTTLE_CAPACITY=6
 const NAME_UNLOCK_BUILDING="Civil Registry"
 # Approved duration range; individual timings are owner-delegated trial balancing values.
@@ -21,6 +22,15 @@ const SPECS = {
  "Town Hall":{"size":Vector2i(2,2),"base":"concrete","cost":15000,"time":60,"job":"Mayor","pop":2,"slots":{"Mayor":[1,5],"Secretary":[2,3],"Janitor":[1,2]}},
  "Genesis Lab":{"size":Vector2i(2,2),"base":"concrete","cost":0,"time":0,"job":"","pop":2,"slots":{}},
  "Basic Residence":{"size":Vector2i(1,1),"base":"grass","cost":5000,"time":30,"job":"","pop":2,"beds":2,"slots":{}},
+ "Family Residence":{"size":Vector2i(2,1),"base":"grass","cost":12000,"time":60,"job":"","pop":10,"beds":4,"slots":{},"upgrade_mult":2},
+ "Luxury Residence":{"size":Vector2i(2,2),"base":"grass","cost":22000,"time":90,"job":"","pop":30,"beds":6,"slots":{},"upgrade_mult":3,"vee":true},
+ "Modern Residence":{"size":Vector2i(1,1),"base":"grass","cost":75000,"time":120,"job":"","pop":50,"beds":3,"slots":{},"upgrade_mult":5},
+ "Modern Family Residence":{"size":Vector2i(2,1),"base":"grass","cost":180000,"time":180,"job":"","pop":80,"beds":5,"slots":{},"upgrade_mult":10},
+ "Modern Luxury Residence":{"size":Vector2i(2,2),"base":"grass","cost":350000,"time":240,"job":"","pop":120,"beds":7,"slots":{},"upgrade_mult":15,"vee":true},
+ "Neo Residence":{"size":Vector2i(1,1),"base":"grass","cost":750000,"time":300,"job":"","pop":150,"beds":4,"slots":{},"upgrade_mult":10},
+ "Neo Family Residence":{"size":Vector2i(2,1),"base":"grass","cost":1500000,"time":420,"job":"","pop":180,"beds":6,"slots":{},"upgrade_mult":20},
+ "Neo Luxury Residence":{"size":Vector2i(2,2),"base":"grass","cost":2500000,"time":540,"job":"","pop":220,"beds":8,"slots":{},"upgrade_mult":30,"vee":true},
+ "Neo Residential Complex":{"size":Vector2i(2,2),"base":"grass","cost":4000000,"time":600,"job":"","pop":250,"beds":10,"slots":{},"upgrade_mult":40},
  "Construction Office":{"size":Vector2i(2,1),"base":"dirt","cost":5000,"time":30,"job":"Builder","pop":2,"slots":{"Builder":[2,3],"Carpenter":[1,4],"Secretary":[1,4]}},
  "Farm":{"size":Vector2i(3,3),"base":"dirt","cost":7500,"time":60,"job":"Farmer","pop":4,"slots":{"Farmer":[4,4],"Driver":[1,5]}},
  "General Store":{"size":Vector2i(1,1),"base":"brick","cost":10000,"time":60,"job":"Merchant","pop":4,"slots":{"Merchant":[1,5],"Cashier":[1,4],"Stock Clerk":[1,3]}},
@@ -99,12 +109,36 @@ static func pair_key(a:String,b:String)->String:
  v.sort()
  return "|".join(v)
 
+func map_size()->int:
+ return mini(MAX_MAP_SIZE,SIZE+expansion_count)
+
+func expansion_available()->bool:
+ return map_size()<MAX_MAP_SIZE
+
 func inside(p:Vector2i)->bool:
- return p.x>=0 and p.y>=0 and p.x<SIZE and p.y<SIZE
+ return p.x>=0 and p.y>=0 and p.x<map_size() and p.y<map_size()
 
 func footprint(kind:String,face:int)->Vector2i:
  var s:Vector2i = SPECS[kind].size
  return Vector2i(s.y,s.x) if face==2 else s
+
+# Three-tile ∧ is the rear apex plus one cell SW and one SE.
+# Both facings retain the same symmetric footprint; only entrance changes.
+func footprint_cells(kind:String,p:Vector2i,face:int)->Array[Vector2i]:
+ var result:Array[Vector2i]=[]
+ var bounds=footprint(kind,face)
+ for x in range(bounds.x):
+  for y in range(bounds.y):
+   if SPECS[kind].get("vee",false) and x==1 and y==1:continue
+   result.append(p+Vector2i(x,y))
+ return result
+
+func building_cells(b:Dictionary)->Array[Vector2i]:
+ return footprint_cells(b.kind,b.pos,b.face)
+
+func footprint_area(kind:String)->int:
+ var spec=SPECS[kind]
+ return 3 if spec.get("vee",false) else spec.size.x*spec.size.y
 
 func door_tile(b:Dictionary)->Vector2i:
  var p:Vector2i=b.pos
@@ -117,7 +151,7 @@ func entrance_road(b:Dictionary)->Vector2i:
 func building_at(p:Vector2i)->int:
  for i in range(buildings.size()):
   var b=buildings[i]
-  if Rect2i(b.pos,b.size).has_point(p): return i
+  if Rect2i(b.pos,b.size).has_point(p) and (not SPECS[b.kind].get("vee",false) or p!=b.pos+Vector2i.ONE): return i
  return -1
 
 func road_mask(p:Vector2i)->int:
@@ -130,7 +164,7 @@ func road_mask(p:Vector2i)->int:
 
 func tile_used()->int:
  var total=0
- for b in buildings: total+=b.size.x*b.size.y
+ for b in buildings: total+=footprint_area(b.kind)
  return total
 
 func housing()->int:
@@ -167,7 +201,7 @@ func housing_bonus(c:Dictionary)->int:
 
 func upgrade_price(i:int)->int:
  if not is_residence(i) or buildings[i].level>=8:return 0
- return BASIC_UPGRADE_COSTS[int(buildings[i].level)-1]
+ return BASIC_UPGRADE_COSTS[int(buildings[i].level)-1]*int(SPECS[buildings[i].kind].get("upgrade_mult",1))
 
 func upgrade_error(i:int)->String:
  if not is_residence(i):return "Select a residence."
@@ -305,22 +339,20 @@ func build_unlock_error(kind:String)->String:
  var spec=SPECS[kind]
  if spec.job!="" and not known.has(spec.job): return "Discover "+spec.job+" first."
  if clones.size()<spec.pop: return "Population required: "+str(spec.pop)
- if kind!="Basic Residence" and not is_decoration_kind(kind):
+ if not spec.has("beds") and not is_decoration_kind(kind):
   for b in buildings:
    if b.kind==kind: return "Only one copy in this prototype."
  return ""
 
 func placement_error(kind:String,p:Vector2i,face:int)->String:
+ if face not in [2,3]:return "Choose SW or SE orientation."
  var err=build_unlock_error(kind)
  if err!="":return err
- var spec=SPECS[kind]
  if coins<build_price(kind): return "Not enough coins."
  var s=footprint(kind,face)
- if tile_used()+s.x*s.y>capacity: return "Not enough deployable capacity."
- for x in range(s.x):
-  for y in range(s.y):
-   var q=p+Vector2i(x,y)
-   if not inside(q) or roads.has(q) or building_at(q)>=0: return "Footprint is blocked or outside map."
+ if tile_used()+footprint_area(kind)>capacity: return "Not enough deployable capacity."
+ for q in footprint_cells(kind,p,face):
+  if not inside(q) or roads.has(q) or building_at(q)>=0: return "Footprint is blocked or outside map."
  if not is_decoration_kind(kind) and not roads.has(entrance_road({"pos":p,"size":s,"face":face})): return "Door must face an adjacent road. Rotate or choose another tile."
  return ""
 
@@ -331,9 +363,7 @@ func build(kind:String,p:Vector2i,face:int)->String:
  coins-=price
  _add(kind,p,face,is_decoration_kind(kind))
  buildings.back().paid=price
- var s=footprint(kind,face)
- for x in range(s.x):
-  for y in range(s.y):terrain.erase(p+Vector2i(x,y))
+ for q in footprint_cells(kind,p,face):terrain.erase(q)
  return ""
 
 func add_road(p:Vector2i)->String:
@@ -781,15 +811,16 @@ func advance(delta:float)->void:
   delta-=step
 
 func expansion_base_price()->int:
- return roundi(25000*pow(1.25,expansion_count))
+ return roundi(25000*pow(1.25,mini(expansion_count,MAX_MAP_SIZE-SIZE)))
 
 func expansion_price()->int:
  return discounted_price(expansion_base_price())
 
 func expand()->String:
+ if not expansion_available():return "Prototype map limit reached."
  var price=expansion_price()
  if coins<price:return "Not enough coins."
  coins-=price
  capacity+=10
  expansion_count+=1
- return "Capacity +10 (physical map is fixed in this test)."
+ return "Capacity +10 · Map %d×%d"%[map_size(),map_size()]

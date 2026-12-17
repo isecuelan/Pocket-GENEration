@@ -45,8 +45,9 @@ static func restore(state:Variant)->Model:
  if not state.roads_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
  for k in ["roads","terrain","known","creature_discovered","creature_inventory","card_claims","active_survey","exchange_history","exchange_transactions"]:
   if not state[k] is Dictionary:return null
- if not state.buildings is Array or not state.clones is Array or state.buildings.size()>64 or state.clones.size()>640:return null
+ if not state.buildings is Array or not state.clones is Array or state.buildings.size()>Model.MAX_MAP_SIZE*Model.MAX_MAP_SIZE or state.clones.size()>Model.MAX_MAP_SIZE*Model.MAX_MAP_SIZE*4+6:return null
  var city=Model.new()
+ city.expansion_count=state.expansion_count # derived map bounds; old schema remains readable
  var occupied={}
  for p in state.roads:
   if not p is Vector2i or not city.inside(p) or state.roads[p]!=true:return null
@@ -61,14 +62,12 @@ static func restore(state:Variant)->Model:
   if not b.kind is String or not Model.SPECS.has(b.kind) or not b.pos is Vector2i or not b.size is Vector2i or not _integer(b.face,2,3):return null
   var spec=Model.SPECS[b.kind]
   if b.size!=city.footprint(b.kind,b.face) or not _number(b.remaining,0,spec.time) or not _integer(b.paid):return null
-  for x in range(b.size.x):
-   for y in range(b.size.y):
-    var p=b.pos+Vector2i(x,y)
-    if not city.inside(p) or occupied.has(p):return null
-    occupied[p]=true;used+=1
+  for p in city.building_cells(b):
+   if not city.inside(p) or occupied.has(p):return null
+   occupied[p]=true;used+=1
   if not Model.is_decoration_kind(b.kind):
    if not state.roads.has(city.entrance_road(b)):return null
-   if b.kind!="Basic Residence" and kinds.has(b.kind):return null
+   if not spec.has("beds") and kinds.has(b.kind):return null
   kinds[b.kind]=true
   if spec.has("beds"):
    if not _integer(b.get("level"),1,8) or not _integer(b.get("upgrade_spent")):return null
