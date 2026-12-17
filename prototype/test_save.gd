@@ -142,6 +142,26 @@ func run():
  check(dload.status=="loaded" and dload.city.duplicate_unlocked and dload.city.rename_unlocked() and Store.capture(dload.city)==Store.capture(duplicate_city),"duplicate and registry unlocks persist after removal/reload")
  var invalid_dup=Store.capture(duplicate_city);invalid_dup.duplicate_unlocked=false
  check(Store.restore(invalid_dup)==null,"duplicate workplace without unlock rejected by save validator")
+ var old_health=Store.capture(Model.new());old_health.erase("maintenance_wait")
+ check(Store.restore(old_health)!=null and Store.restore(old_health).maintenance_wait==600,"legacy save starts maintenance grace interval")
+ var problem=Model.new();problem.maintenance_wait=0;problem._raise_issue(0,"fuse")
+ var issue_save=temp_store()
+ check(issue_save.write(problem,meta(),7300),"unpaid issue, fee snapshot and incident deadline saved")
+ var issue_load=issue_save.load_city(7330)
+ check(issue_load.status=="loaded" and is_equal_approx(issue_load.earned,84) and issue_load.city.maintenance_state(0)==problem.maintenance_state(0) and issue_load.city.maintenance_wait==problem.maintenance_wait,"offline unpaid damage and incident cooldown persist")
+ check(issue_load.city.start_repair(0)=="" and issue_save.write(issue_load.city,meta(),7330),"paid repair saved before returning")
+ var repairing=Store.new(issue_save.directory).load_city(7360)
+ check(repairing.status=="loaded" and repairing.city.maintenance_state(0).remaining==30 and is_equal_approx(repairing.earned,84) and repairing.city.start_repair(0)!="","mid-repair reload continues timer; duplicate payment blocked")
+ var repaired=Store.new(issue_save.directory).load_city(7390)
+ check(repaired.city.maintenance_state(0).is_empty() and is_equal_approx(repaired.earned,84),"persistent repair completes automatically at offline boundary")
+ var later_health=Store.new(issue_save.directory).load_city(7420)
+ check(is_equal_approx(later_health.earned,168) and later_health.city.maintenance_state(0).is_empty(),"post-repair offline income restored")
+ var tampered=Store.capture(problem);tampered.buildings[0].maintenance.fee=0
+ check(Store.restore(tampered)==null,"invalid frozen repair price rejected")
+ tampered=Store.capture(problem);tampered.buildings[0].maintenance.issue="Telescope"
+ check(Store.restore(tampered)==null,"issue incompatible with building rejected")
+ tampered=Store.capture(problem);tampered.buildings[0].maintenance.remaining=10
+ check(Store.restore(tampered)==null,"unpaid repair with countdown rejected")
  var summary_save=temp_store()
  check(summary_save.write(Model.new(),meta(),Time.get_unix_time_from_system()-60),"seed previous-session save on disk")
  var summary_ui=load("res://main.tscn").instantiate()

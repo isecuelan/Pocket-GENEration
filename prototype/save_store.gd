@@ -4,7 +4,7 @@ const Model=preload("res://city_model.gd")
 const VERSION=1
 const MAGIC="PGSAVE01"
 const MAX_BYTES=16*1024*1024
-const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count","duplicate_unlocked"]
+const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait"]
 var directory:String
 var generation:int=0
 var current_slot:int=-1
@@ -41,8 +41,11 @@ static func restore(state:Variant)->Model:
  # Version 1 saves from before Engineering Center had no duplication flag.
  if not state.has("duplicate_unlocked"):
   state=state.duplicate(true);state["duplicate_unlocked"]=false
+ if not state.has("maintenance_wait"):
+  state=state.duplicate(true);state["maintenance_wait"]=Model.INCIDENT_FIRST
  for k in FIELDS:
   if not state.has(k):return null
+ if not _number(state.maintenance_wait,0,Model.INCIDENT_MAX_GAP):return null
  if not _number(state.coins) or not _integer(state.capacity,30) or not _integer(state.expansion_count) or state.capacity!=30+state.expansion_count*10:return null
  if not _integer(state.ready_count,0,3) or not _number(state.remaining,0,7200) or (state.ready_count==3 and state.remaining!=0) or (state.ready_count<3 and state.remaining<=0):return null
  if not state.roads_unlocked is bool or not state.duplicate_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
@@ -75,6 +78,12 @@ static func restore(state:Variant)->Model:
   if spec.has("beds"):
    if not _integer(b.get("level"),1,8) or not _integer(b.get("upgrade_spent")):return null
   if not spec.slots.is_empty() and not _number(b.get("work_left"),0,Model.WORK_SECONDS.get(b.kind,3600)):return null
+  if b.has("maintenance"):
+   var issue=b.maintenance
+   if not issue is Dictionary or not spec.has("issues") or b.remaining>0:return null
+   if not issue.get("issue") in spec.issues or not _integer(issue.get("workers"),1,city.workplace_slot_total(b.kind)) or not _integer(issue.get("fee")):return null
+   if issue.fee!=city.repair_fee(b.kind,issue.workers) or not issue.get("paid") is bool or not _number(issue.get("remaining"),0,Model.REPAIR_SECONDS):return null
+   if (issue.paid and issue.remaining<=0) or (not issue.paid and issue.remaining!=0):return null
  if used>state.capacity or not kinds.has("Town Hall") or not kinds.has("Genesis Lab"):return null
  for p in state.terrain:
   if not p is Vector2i or not city.inside(p) or occupied.has(p) or state.terrain[p]!="dirt":return null

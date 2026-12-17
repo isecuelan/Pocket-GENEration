@@ -1,6 +1,7 @@
 extends Control
 const Model=preload("res://city_model.gd")
 const SaveStore=preload("res://save_store.gd")
+const MaintenanceIcons=preload("res://maintenance_icons.gd")
 const BUILD_OPTIONS=["Grass","Plains","New road"]
 const TERRAIN_OPTIONS=["Grass","Plains","New road"]
 const NO_TILE=Vector2i(-1,-1)
@@ -58,6 +59,8 @@ var workplace_rate:Label
 var workplace_full_icon:TextureRect
 var workplace_slots:Array[Dictionary]=[]
 var workplace_timer:Button
+var workplace_repair_button:Button
+var maintenance_icons:Dictionary={}
 var workplace_rotate:Button
 var workplace_sell:Button
 var workplace_sale_confirm:Button
@@ -174,6 +177,7 @@ var decoration_remove_button:Button
 var decoration_confirm:Button
 func _ready():
  texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+ maintenance_icons=MaintenanceIcons.build()
  for m in ["grass","brick","dirt","concrete"]:
   textures[m]=load("res://assets/bases/PG_base_"+m+"_1x1.png")
  for mask in Model.ROAD_FILES:
@@ -309,7 +313,7 @@ func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_repro_gene=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null;lab_repro_action=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
- workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_rotate=null;workplace_sell=null;workplace_sale_confirm=null
+ workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_repair_button=null;workplace_rotate=null;workplace_sell=null;workplace_sale_confirm=null
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
@@ -601,6 +605,7 @@ func _refresh_tenant_detail():
  detail_workplace.text="Workplace: "+(city.workplace_label(c.building) if c.building>=0 and c.building<city.buildings.size() else "Unemployed")
  detail_earnings.text="%s (+%s) coins/sec"%[_rate_text(wage.base),_rate_text(wage.housing+wage.full_staff)]
  detail_bonus.text="Home +%s · Fully staffed +%s"%[_rate_text(wage.housing),_rate_text(wage.full_staff)]
+ if not city.maintenance_state(c.building).is_empty():detail_bonus.text+=" · Maintenance −50%"
 
 func _create_vacancy_panel():
  vacancy_panel=PanelContainer.new();vacancy_panel.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12));add_child(vacancy_panel)
@@ -639,6 +644,7 @@ func _refresh_vacancies():
   var b:Button=vacancy_buttons[item.building]
   b.text="%s%s · %d vacant · %s coins/sec\n%s"%[item.name,item.location,item.vacant,_rate_text(item.rate),action if item.error=="" else item.error]
   b.disabled=item.error!=""
+  if item.maintenance:b.text+=" · Half income"
 
 func _close_vacancy():
  if not is_instance_valid(vacancy_panel):return
@@ -832,6 +838,11 @@ func _open_workplace(i:int):
  workplace_title.text=b.kind;workplace_title.tooltip_text=city.workplace_label(i)
  workplace_timer=_button(sheet_content,"",_restart_selected_work)
  workplace_timer.add_theme_font_size_override("font_size",14)
+ workplace_repair_button=_button(sheet_content,"",_start_selected_repair)
+ workplace_repair_button.custom_minimum_size.y=62
+ workplace_repair_button.add_theme_font_size_override("font_size",14)
+ workplace_repair_button.add_theme_constant_override("icon_max_width",30)
+ workplace_repair_button.hide()
  var slots=Model.SPECS[b.kind].slots
  for job in slots:
   var assigned=city.assigned_workers(i,job)
@@ -855,9 +866,7 @@ func _open_workplace(i:int):
  workplace_rotate=_button(actions,"Rotate",_rotate_workplace);workplace_rotate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  workplace_sell=_button(actions,"Sell",_open_workplace_sale);workplace_sell.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  _house_icon(actions,"Close workplace","<path d='M6 6l12 12M18 6L6 18'/>",_close_sheet)
- var height=clampf(176+55*workplace_slots.size(),270,750)
- sheet_scroll.custom_minimum_size.y=height-64
- sheet.position=Vector2(70,520-height/2);sheet.size=Vector2(400,height);sheet.set_deferred("size",Vector2(400,height))
+ _resize_workplace(false)
  _refresh();queue_redraw()
 
 func _activate_worker_slot(job:String,j:int):
@@ -919,6 +928,31 @@ func _restart_selected_work():
  var err=city.restart_work(selected)
  _say("Work session restarted." if err=="" else err)
 
+func _resize_workplace(with_issue:bool):
+ var height=clampf(176+55*workplace_slots.size(),270,750)+(66 if with_issue else 0)
+ sheet_scroll.custom_minimum_size.y=height-64
+ sheet.position=Vector2(70,minf(520,900-height/2)-height/2);sheet.size=Vector2(400,height);sheet.set_deferred("size",Vector2(400,height))
+
+func _start_selected_repair():
+ if sheet_kind!="workplace":return
+ var err=city.start_repair(selected)
+ if err=="":
+  _save_now();_refresh_workplace();queue_redraw()
+ else:_refresh_workplace()
+
+func _refresh_repair():
+ if not is_instance_valid(workplace_repair_button):return
+ var issue=city.maintenance_state(selected)
+ var active=not issue.is_empty()
+ var changed=workplace_repair_button.visible!=active
+ workplace_repair_button.visible=active
+ if changed:_resize_workplace(active)
+ if not active:return
+ workplace_repair_button.icon=maintenance_icons.get(str(issue.issue).to_lower())
+ workplace_repair_button.text="%s · 50%% income\n%s"%[str(issue.issue).capitalize(),"Repairing · "+_lab_time(issue.remaining) if issue.paid else "Repair · "+_format(issue.fee)+" coins"]
+ workplace_repair_button.disabled=city.repair_error(selected)!=""
+ workplace_repair_button.tooltip_text="Repair continues for 60 seconds; income reduced until complete." if issue.paid else ("Not enough coins" if workplace_repair_button.disabled else "Fee based on %d assigned workers at incident onset."%issue.workers)
+
 func _refresh_workplace():
  if selected<0 or selected>=city.buildings.size():return
  var b=city.buildings[selected]
@@ -933,6 +967,7 @@ func _refresh_workplace():
  workplace_timer.text=("Construction: %ds"%ceili(b.remaining)) if b.remaining>0 else ("Tap to restart work" if can_restart else "Work time "+_work_time(left))
  if utility and b.remaining<=0:workplace_timer.text="Name customization unlocked"
  workplace_timer.disabled=not can_restart
+ _refresh_repair()
  workplace_rotate.disabled=b.remaining>0
  workplace_sell.disabled=city.workplace_sale_error(selected)!=""
  workplace_sell.text="Sell · "+_format(city.workplace_refund(selected))
@@ -1567,7 +1602,9 @@ func _format(n:int)->String:
  return result
 func _process(delta):
  if suspended:return
+ var maintenance_before=city.maintenance_revision
  city.advance(delta*speed);tick+=delta
+ if city.maintenance_revision!=maintenance_before:_save_now()
  save_elapsed+=delta
  if persistence_enabled and save_elapsed>=5.0 and not saves.blocked:
   if not _save_now():toast.text=save_warning
@@ -1608,6 +1645,23 @@ func tile_at(pos:Vector2)->Vector2i:
 
 func diamond(c:Vector2)->PackedVector2Array:
  return PackedVector2Array([c+Vector2(0,-32)*zoom,c+Vector2(64,0)*zoom,c+Vector2(0,32)*zoom,c+Vector2(-64,0)*zoom])
+
+func _maintenance_badge_rect(i:int)->Rect2:
+ var issue=city.maintenance_state(i)
+ if issue.is_empty():return Rect2()
+ var width=78.0 if issue.paid else 36.0
+ return Rect2(center(city.buildings[i].pos)+Vector2(-width/2,-62),Vector2(width,34))
+
+func _draw_maintenance_badge(i:int):
+ var issue=city.maintenance_state(i)
+ if issue.is_empty():return
+ var rect=_maintenance_badge_rect(i)
+ var bg=Color("294b5f") if issue.paid else Color("873b30")
+ var border=Color("81d9ec") if issue.paid else Color("ffbd74")
+ draw_rect(rect,bg);draw_rect(rect,border,false,2.0)
+ var icon=maintenance_icons.get(str(issue.issue).to_lower())
+ if icon!=null:draw_texture_rect(icon,Rect2(rect.position+Vector2(3,3),Vector2(28,28)),false)
+ if issue.paid:draw_string(ThemeDB.fallback_font,rect.position+Vector2(32,22),_lab_time(issue.remaining),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("fff2cf"))
 
 func _draw():
  draw_rect(Rect2(Vector2.ZERO,size),Color("172d28"))
@@ -1655,6 +1709,8 @@ func _draw():
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+ for i in range(city.buildings.size()):
+  if not city.maintenance_state(i).is_empty() and visible_rect.has_point(center(city.buildings[i].pos)):_draw_maintenance_badge(i)
  if mode=="Move tenant":
   for i in _vacant_houses():
    var b=city.buildings[i]
@@ -1684,6 +1740,10 @@ func _zoom_at(factor:float,point:Vector2):
  origin=point+(origin-point)*(next/zoom);zoom=next;_sync_placement_actions();queue_redraw()
 
 func _map_click(pos:Vector2):
+ if mode=="Inspect":
+  for i in range(city.buildings.size()-1,-1,-1):
+   if not city.maintenance_state(i).is_empty() and _maintenance_badge_rect(i).has_point(pos):
+    _open_workplace(i);return
  var p=tile_at(pos)
  if mode=="Move tenant":
   for i in _vacant_houses():

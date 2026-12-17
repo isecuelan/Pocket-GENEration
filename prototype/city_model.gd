@@ -11,6 +11,13 @@ const Catalog=preload("res://building_catalog.gd")
 const WORK_SECONDS=Catalog.WORK_SECONDS
 const OFFLINE_RATE=0.7
 const WORKPLACE_REFUND_RATE=0.5
+const MAINTENANCE_RATE=0.5
+const REPAIR_RATE=0.002
+const REPAIR_SECONDS=60.0
+const INCIDENT_FIRST=600.0
+# Strictly greater than half the 900s window: no three incidents in any rolling 15 minutes.
+const INCIDENT_MIN_GAP=451.0
+const INCIDENT_MAX_GAP=900.0
 const FIRST_NAMES=["Ari","Alex","Amara","Asa","Ava","Bea","Cai","Cora","Dara","Eli","Emi","Ira","Isla","Jules","Kai","Lina","Luca","Mika","Mira","Niko","Nova","Ren","Rin","Sam","Tala","Theo","Yara","Zia"]
 const LAST_NAMES=["Aster","Bello","Cedar","Cruz","Dawn","Eden","Ferrer","Flores","Gale","Hart","Ito","Jade","Kim","Lane","Lin","Lopez","Mori","Nova","Ortega","Reed","Rivera","Santos","Sol","Stone","Uy","Vale","Wren","Yu"]
 const BASIC_UPGRADE_COSTS=[3000,6000,12000,24000,48000,96000,192000] # provisional documented balance values
@@ -39,13 +46,16 @@ var profession_categories:Dictionary={}
 var name_rng=RandomNumberGenerator.new()
 var name_edit_unlocked=false
 var duplicate_unlocked:bool=false
+var maintenance_wait:float=INCIDENT_FIRST
+var maintenance_revision:int=0 # transient UI checkpoint signal
+var maintenance_rng=RandomNumberGenerator.new()
 var ready_count:int = 0
 var remaining:float = 30.0
 var roads_unlocked:bool = false
 var expansion_count:int = 0
 
 func _init():
- name_rng.randomize()
+ name_rng.randomize();maintenance_rng.randomize()
  profession_categories=JSON.parse_string(FileAccess.get_file_as_string("res://data/profession_categories.json"))
  var rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/recipes.json"))
  profession_records["PG001"]={"id":"PG001","job":"Mayor","a":"","b":""}
@@ -415,7 +425,7 @@ func employment_options(j:int)->Array[Dictionary]:
  for i in range(buildings.size()):
   var b=buildings[i];var slots=SPECS[b.kind].slots
   if not slots.has(job):continue
-  result.append({"building":i,"name":b.kind,"location":workplace_label(i).trim_prefix(b.kind),"vacant":int(slots[job][0])-slot_count(i,job),"rate":slots[job][1],"error":employment_error(j,i)})
+  result.append({"building":i,"name":b.kind,"location":workplace_label(i).trim_prefix(b.kind),"vacant":int(slots[job][0])-slot_count(i,job),"rate":slots[job][1],"maintenance":not maintenance_state(i).is_empty(),"error":employment_error(j,i)})
  return result
 
 func apply_or_transfer(j:int,i:int)->String:
@@ -508,6 +518,79 @@ func rename_tenant(j:int,new_name:String)->String:
  clones[j].name=clean
  return ""
 
+func maintenance_state(i:int)->Dictionary:
+ if i<0 or i>=buildings.size():return {}
+ return buildings[i].get("maintenance",{})
+
+func maintenance_factor(i:int)->float:
+ return 1.0 if maintenance_state(i).is_empty() else MAINTENANCE_RATE
+
+func repair_fee(kind:String,workers:int)->int:
+ return roundi(float(SPECS[kind].cost)*REPAIR_RATE*workers)
+
+func _maintenance_eligible(i:int)->bool:
+ if i<0 or i>=buildings.size():return false
+ var b=buildings[i]
+ return SPECS[b.kind].has("issues") and b.remaining<=0 and maintenance_state(i).is_empty() and work_remaining(i)>0 and workplace_income(i)>0
+
+func _schedule_next_incident():
+ maintenance_wait=maintenance_rng.randf_range(INCIDENT_MIN_GAP,INCIDENT_MAX_GAP)
+
+func _raise_issue(i:int,issue:String)->String:
+ # Internal scheduler path; no gameplay control can force an incident.
+ if maintenance_wait>0:return "Incident cooldown active."
+ if not _maintenance_eligible(i):return "Workplace not eligible."
+ var b=buildings[i]
+ if issue not in SPECS[b.kind].issues:return "Unknown issue for this workplace."
+ var workers=0
+ for job in SPECS[b.kind].slots:workers+=slot_count(i,job)
+ if workers<=0:return "Workplace has no workers."
+ b.maintenance={"issue":issue,"workers":workers,"fee":repair_fee(b.kind,workers),"paid":false,"remaining":0.0}
+ _schedule_next_incident()
+ maintenance_revision+=1
+ return ""
+
+func _roll_incident():
+ if maintenance_wait>0:return
+ var eligible:Array[int]=[]
+ for i in range(buildings.size()):
+  if _maintenance_eligible(i):eligible.append(i)
+ if eligible.is_empty():_schedule_next_incident();return
+ var i=eligible[maintenance_rng.randi_range(0,eligible.size()-1)]
+ var issues=SPECS[buildings[i].kind].issues
+ _raise_issue(i,issues[maintenance_rng.randi_range(0,issues.size()-1)])
+
+func repair_error(i:int)->String:
+ var issue=maintenance_state(i)
+ if issue.is_empty():return "No maintenance issue."
+ if issue.paid:return "Repair already in progress."
+ if coins<issue.fee:return "Not enough coins."
+ return ""
+
+func start_repair(i:int)->String:
+ var err=repair_error(i)
+ if err!="":return err
+ var issue=maintenance_state(i)
+ coins-=issue.fee
+ issue.paid=true;issue.remaining=REPAIR_SECONDS
+ maintenance_revision+=1
+ return ""
+
+func _repair_boundary(step:float)->float:
+ for b in buildings:
+  var issue=b.get("maintenance",{})
+  if not issue.is_empty() and issue.paid:step=minf(step,issue.remaining)
+ return step
+
+func _advance_repairs(step:float):
+ for b in buildings:
+  var issue=b.get("maintenance",{})
+  if issue.is_empty() or not issue.paid:continue
+  issue.remaining=maxf(0.0,issue.remaining-step)
+  if issue.remaining<=0:
+   b.erase("maintenance")
+   maintenance_revision+=1
+
 func workplace_multiplier(i:int)->float:
  if i<0 or i>=buildings.size():return 1.0
  var slots=SPECS[buildings[i].kind].slots
@@ -531,6 +614,8 @@ func tenant_earnings(j:int,multiplier:float=-1.0,ignore_timer:bool=false)->Dicti
  result.housing=float(housing_bonus(c))
  var factor=workplace_multiplier(i) if multiplier<0 else multiplier
  result.full_staff=(result.base+result.housing)*(factor-1.0)
+ var health=maintenance_factor(i)
+ result.base*=health;result.housing*=health;result.full_staff*=health
  result.total=result.base+result.housing+result.full_staff
  return result
 
@@ -580,10 +665,12 @@ func advance_offline(elapsed:float)->float:
   var step=left
   for b in buildings:
    if b.remaining>0:step=minf(step,b.remaining)
+  step=_repair_boundary(step)
   earned+=_earn_for(step,OFFLINE_RATE)
   advance_survey(step)
   _advance_construction(step)
   _advance_blanks(step)
+  _advance_repairs(step)
   left-=step
  return earned
 
@@ -780,11 +867,15 @@ func reproduce(job:String)->String:
 func advance(delta:float)->void:
  # Tiny fixed slices preserve construction-completion income boundaries.
  while delta>0.00001:
-  var step:float=minf(delta,0.25)
+  if maintenance_wait<=0:_roll_incident()
+  var step:float=_repair_boundary(minf(minf(delta,0.25),maintenance_wait))
   _earn_for(step,1.0)
   advance_survey(step)
   _advance_construction(step)
   _advance_blanks(step)
+  _advance_repairs(step)
+  maintenance_wait=maxf(0.0,maintenance_wait-step)
+  if maintenance_wait<=0:_roll_incident()
   delta-=step
 
 func expansion_base_price()->int:

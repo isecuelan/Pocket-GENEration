@@ -509,5 +509,38 @@ func run():
  check(ui.vacancy_buttons.has(office_a) and ui.vacancy_buttons.has(office_b) and ui.vacancy_buttons[office_a].text!=ui.vacancy_buttons[office_b].text,"duplicate employer vacancies distinguish map coordinates")
  ui.vacancy_buttons[office_b].pressed.emit()
  check(ui.city.clones[1].building==office_b,"vacancy transfer targets selected duplicate instance")
+ ui._close_sheet();ui.city=preload("res://city_model.gd").new();ui.city.maintenance_wait=0
+ var patterns={}
+ var valid_icons=true
+ for kind in ui.city.SPECS:
+  for issue in ui.city.SPECS[kind].get("issues",[]):
+   if not ui.maintenance_icons.has(issue.to_lower()):valid_icons=false
+ for key in ui.maintenance_icons:
+  var pixels=ui.maintenance_icons[key].get_image().get_data().hex_encode()
+  if patterns.has(pixels):valid_icons=false
+  patterns[pixels]=true
+ check(valid_icons and patterns.size()==22,"22 distinct pixel issue icons cover every configured issue")
+ ui.city._raise_issue(0,"Plumbing");ui._refresh()
+ check(ui._maintenance_badge_rect(0).size.x==36 and ui._maintenance_badge_rect(1).size==Vector2.ZERO,"only affected structure has a badge above map")
+ ui._map_click(ui._maintenance_badge_rect(0).get_center());await process_frame
+ check(ui.sheet_kind=="workplace" and ui.selected==0 and ui.workplace_repair_button.visible and ui.workplace_repair_button.text.contains("Repair · 60 coins") and ui.workplace_rate.text=="4/s","tap issue badge opens affected workplace and exact repair fee")
+ check(ui.workplace_repair_button.icon==ui.maintenance_icons["plumbing"] and ui.sheet.size.x==400 and ui.sheet.position.y+ui.sheet.size.y<960,"correct issue icon and adaptive compact popup")
+ ui.city.coins=0;ui._refresh()
+ check(ui.workplace_repair_button.disabled,"unaffordable repairs disabled")
+ ui.city.coins=1000;ui._refresh();ui.workplace_repair_button.pressed.emit()
+ check(ui.city.coins==940 and ui.workplace_repair_button.disabled and ui.workplace_repair_button.text.contains("01:00") and ui._maintenance_badge_rect(0).size.x==78,"repair paid once; countdown on popup and widened map badge")
+ ui.city.advance(30);ui._refresh()
+ check(ui.workplace_repair_button.text.contains("00:30") and ui.workplace_rate.text=="4/s","live repair countdown still half rate")
+ ui._open_residence(1);ui.tenant_cards[0].pressed.emit()
+ check(ui.detail_earnings.text=="2.5 (+0) coins/sec" and ui.detail_bonus.text.contains("Maintenance"),"tenant displays actual reduced earnings")
+ ui._close_sheet();ui._map_click(ui._maintenance_badge_rect(0).get_center())
+ ui.city.advance_offline(30);ui._refresh()
+ check(not ui.workplace_repair_button.visible and ui._maintenance_badge_rect(0).size==Vector2.ZERO and ui.workplace_rate.text=="8/s","repair completion removes badge and restores normal income")
+ ui._close_sheet();ui.city=preload("res://city_model.gd").new();ui.city.expansion_count=3;ui.city.capacity=60;ui.city.roads_unlocked=true
+ ui.city.add_road(Vector2i(6,9));ui.city._add("Spaceport",Vector2i(6,6),3,true)
+ var space_idx=ui.city.building_at(Vector2i(6,6))
+ ui.city.clones[0].job="Astronaut";ui.city.clones[0].building=space_idx
+ ui.city.maintenance_wait=0;ui.city._raise_issue(space_idx,"Launch systems");ui._open_workplace(space_idx);await process_frame
+ check(ui.workplace_slots.size()==10 and ui.workplace_repair_button.visible and ui.sheet.get_global_rect().end.y<=901 and ui.workplace_sell.get_global_rect().end.y<=ui.sheet.get_global_rect().end.y,"damaged ten-slot workplace and all controls remain inside portrait popup")
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)

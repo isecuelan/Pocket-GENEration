@@ -468,5 +468,55 @@ func _initialize():
  var full_state=preload("res://save_store.gd").capture(complete)
  var full_restore=preload("res://save_store.gd").restore(full_state)
  check(full_restore!=null and full_restore.duplicate_unlocked and full_restore.rename_unlocked() and full_restore.clones.size()==193 and preload("res://save_store.gd").capture(full_restore)==full_state,"fully staffed expanded roster, duplicate and Registry round-trip validated")
+ var maint=Model.new()
+ check(maint.maintenance_wait==600 and maint.maintenance_state(0).is_empty() and maint._raise_issue(0,"Plumbing")!="","new city has quiet first ten minutes and scheduler cooldown")
+ maint.maintenance_wait=0
+ check(maint._raise_issue(1,"Plumbing")!="" and maint._raise_issue(2,"fuse")!="" and maint._raise_issue(0,"nonexistent")!="","residence, lab and unsupported issue cannot break")
+ check(maint._raise_issue(0,"Plumbing")=="" and maint.maintenance_state(0).fee==60 and maint.maintenance_state(0).workers==2 and is_equal_approx(maint.income(),4),"Town Hall fee uses list price despite free starter and income halves")
+ check(not maint.maintenance_state(0).paid and maint.maintenance_state(0).remaining==0 and maint.maintenance_wait>=451 and maint.maintenance_wait<=900,"unpaid issue persists with bounded incident gap")
+ check(maint._raise_issue(0,"fuse")!="" and maint.maintenance_state(0).issue=="Plumbing","active issue cannot stack or replace itself")
+ maint.resign_worker(0,1)
+ check(maint.maintenance_state(0).fee==60 and maint.maintenance_state(0).workers==2 and is_equal_approx(maint.income(),2.5),"worker resignation preserves onset fee; rate follows remaining staff")
+ maint.coins=59
+ check(maint.start_repair(0)!="" and maint.coins==59 and not maint.maintenance_state(0).paid,"unaffordable repair fails without mutation")
+ maint.coins=1000
+ check(maint.start_repair(0)=="" and maint.coins==940 and maint.maintenance_state(0).paid and maint.maintenance_state(0).remaining==60,"repair deducts exact frozen fee once and starts one minute")
+ check(maint.start_repair(0)!="" and maint.coins==940 and maint.income()==2.5,"repeat repair blocked; half earnings continue while repairing")
+ var damaged=Model.new()
+ damaged.upgrade_residence(1);damaged.build("Basic Residence",Vector2i(0,2),3);damaged.advance(30)
+ damaged.clones.append({"job":"Secretary","building":0,"home":3});damaged.clones.append({"job":"Janitor","building":0,"home":3})
+ damaged.maintenance_wait=0;damaged._raise_issue(0,"fuse")
+ check(damaged.workplace_multiplier(0)==1.5 and is_equal_approx(damaged.income(),11.25),"50% damage multiplies after full staffing and house bonus")
+ check(damaged.tenant_earnings(0)=={"base":2.5,"housing":0.5,"full_staff":1.5,"total":4.5} and damaged.maintenance_state(0).fee==120,"tenant breakdown displays matching actual rate and four-staff fee")
+ damaged.start_repair(0);damaged.advance(59.75)
+ check(is_equal_approx(damaged.maintenance_state(0).remaining,0.25) and is_equal_approx(damaged.income(),11.25),"repair stays reduced until exact final fraction")
+ var damage_coins=damaged.coins;var active_left=damaged.work_remaining(0)
+ damaged.advance(0.5)
+ check(damaged.maintenance_state(0).is_empty() and is_equal_approx(damaged.income(),22.5) and is_equal_approx(damaged.coins-damage_coins,(11.25+22.5)*0.25),"online boundary pays half before completion, full after")
+ check(is_equal_approx(damaged.work_remaining(0),active_left-0.5),"repair completion does not reset work session")
+ var offline_issue=Model.new();offline_issue.maintenance_wait=0;offline_issue._raise_issue(0,"Plumbing")
+ var wait_before=offline_issue.maintenance_wait
+ check(is_equal_approx(offline_issue.advance_offline(30),84) and offline_issue.maintenance_state(0).remaining==0 and offline_issue.maintenance_wait==wait_before,"unpaid offline issue halves rate, does not repair or advance incident scheduler")
+ offline_issue.start_repair(0)
+ check(is_equal_approx(offline_issue.advance_offline(120),504) and offline_issue.maintenance_state(0).is_empty() and offline_issue.work_remaining(0)==150,"offline crosses repair boundary at 70% of actual rates")
+ check(offline_issue.advance_offline(999999)==840 and offline_issue.maintenance_wait==wait_before and offline_issue.maintenance_state(0).is_empty(),"long absence stops work and creates no new issues")
+ var expiry=Model.new();expiry.maintenance_wait=0;expiry._raise_issue(0,"fuse");expiry.start_repair(0);expiry.buildings[0].work_left=5
+ check(is_equal_approx(expiry.advance_offline(70),14.0) and expiry.maintenance_state(0).is_empty() and expiry.work_remaining(0)==0 and expiry.income()==0,"work session expires during repair but repair still finishes offline")
+ var cooldown=Model.new();cooldown.resign_worker(0,0);cooldown.resign_worker(0,1);cooldown.maintenance_wait=0;cooldown.advance(0.25)
+ check(cooldown.maintenance_state(0).is_empty() and cooldown.maintenance_wait>450,"unproductive workplaces never break; scheduler retries later")
+ var clock=Model.new();clock.maintenance_rng.seed=42;clock.buildings[0].work_left=240
+ var timestamps:Array[int]=[]
+ for t in range(1,2501):
+  if clock.work_remaining(0)<=0:clock.restart_work(0)
+  var was_healthy=clock.maintenance_state(0).is_empty()
+  clock.advance(1)
+  if was_healthy and not clock.maintenance_state(0).is_empty():
+   timestamps.append(t);clock.start_repair(0)
+ var obeys=true
+ for t in range(1,timestamps.size()):
+  if timestamps[t]-timestamps[t-1]<450:obeys=false
+ for t in range(2,timestamps.size()):
+  if timestamps[t]-timestamps[t-2]<=900:obeys=false
+ check(timestamps.size()>=2 and timestamps[0]>=600 and obeys,"actual randomized online schedule obeys rolling two incidents per 900 seconds")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)
