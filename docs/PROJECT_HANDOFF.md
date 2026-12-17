@@ -310,15 +310,15 @@ Design groups: D01–05 foundation, D06–10 community, D11–15 urban/modern, D
 
 ## 8A. Creature discovery and collection — design proposal
 
-Original optional collection activity, separate from clone splicing and employment. Test target proposed: 12 original creature cards; launch target proposed: 30 cards (18 new after test; owner has not specified count). No extra currency, food, eggs, pet care, paid draws, capture purchases, job effects or creature combat. Cards are collectibles and do not generate income, happiness or discounts. Creature art and cards remain unproduced.
+Original optional collection activity, separate from clone splicing and employment. Test target proposed: 12 original creature cards; launch target proposed: 30 cards (18 new after test; owner has not specified count). No extra currency, food, eggs, pet care, paid draws, capture purchases, job effects or creature combat. Cards are collectibles and do not directly generate income, happiness or discounts; owner explicitly allows duplicate copies and exchanging specified sets/groups for rewards. Creature art and cards remain unproduced.
 
 ### Proposed discovery system: City Wildlife Surveys
 
 - Unlock survey interface after Farm is constructed; accessible from Gallery or Genesis Laboratory, no new required building or land footprint.
 - Creature habitats are determined by actual placed city decorations and built structures, with population thresholds. A clue (habitat and requirements) is shown for undiscovered species, not the full creature illustration.
-- Eligible surveys are free, one active survey at a time, and use a real-time timer separate from clone generation. Pick a survey target by its clue; on completion reveal the unique permanent card. Deterministic: no duplicate draws, no purchase of clues, no random odds, no guaranteed paid shortcuts.
-- Surveys progress offline and stop when ready to claim. The 10h/70% restriction applies to coin earnings only, not this timer. During active survey keep requirements satisfied; removing a required decoration pauses progress until restored (with clear UI warning). A finished card remains earned even if its habitat changes. One claim per species; no inventory consumables. This is a draft, not implemented.
-- Creature cards include ID, name, original portrait, habitat, rarity, short lore, discovery condition, discovered date. Rarity reflects progression/requirement difficulty, not probability. Gallery shows silhouettes and total completion, filters by habitat/rarity, new unlock markers and a detail page. No gameplay/stat power attached to rarity.
+- Eligible surveys are free, one active survey at a time, and use a real-time timer separate from clone generation. Pick a survey target by its clue; on completion receive one card copy and permanently unlock the species in the Gallery if new. Repeat eligible surveys may produce additional copies of the same card (owner-approved duplicates). Deterministic targeted surveys remain the current proposal: no purchase of clues or paid shortcuts. Randomized discovery is not yet decided.
+- Surveys progress offline and stop when ready to claim. The 10h/70% restriction applies to coin earnings only, not this timer. During active survey keep requirements satisfied; removing a required decoration pauses progress until restored (with clear UI warning). A finished survey remains ready even if its habitat changes. Claim once per completed survey; repeat surveys to acquire duplicate copies. Maintain a nonnegative inventory count per card ID, independently of permanent discovery records. This is a draft, not implemented.
+- Creature cards include ID, name, original portrait, habitat, rarity, short lore, discovery condition, discovered date. Rarity reflects progression/requirement difficulty, not probability. Gallery shows silhouettes and unique-species completion, copy counts, filters by habitat/rarity, new unlock markers, set exchange eligibility and a detail page. No gameplay/stat power attached to rarity.
 
 | ID | Creature | Habitat | Rarity | Population | Survey conditions | Timer | Visual concept |
 |---|---|---|---|---:|---|---|---|
@@ -337,6 +337,23 @@ Original optional collection activity, separate from clone splicing and employme
 
 Rarity counts: 4 common, 4 uncommon, 3 rare, 1 legendary. All conditions reference the 20 approved decoration types or prior approved building roster; no new mandatory construction. Population, timers and required decoration quantities are provisional and must be tested, especially high-population species. Card art direction proposal: consistent original retro-futuristic pixel style with a clear creature silhouette, landscape/habitat scene and standardized editable rarity/name frame; portrait ratio TBD. No art generation at this stage.
 
+### Card duplicates and set exchanges (owner revision; reward specifics proposed)
+
+- Cards may be duplicated; each claimed survey grants one inventory copy. The first acquisition permanently registers that species; exchanging even the last copy does not erase its discovery or collection completion.
+- A set is a named required multiset of card IDs and quantities. Players may redeem only when all required copies are available. Redeeming consumes exactly those copies and grants the specified reward once per transaction. A copy cannot be used across two exchanges.
+- Proposed repeatable exchanges, free to redeem, using the existing coin currency; no extra collectible currency, no purchased clones or clone timer skips. Optional milestone-only exclusive cosmetic rewards may be designed later. Rewards cannot be exchanged back for cards. Persist counts, survey IDs, and rewards atomically in the save to prevent repeated claims.
+- Proposed example starter sets (coin amounts illustrative and replaceable after tests):
+
+| Set | Required copies | Survey time from zero | Reward |
+|---|---|---|---:|
+| Garden Friends | Sprigtail ×2, Petalwing ×2 | 20m | 5,000 coins |
+| Neighborhood Watch | Pebblepup ×1, Lantern Finch ×1, Clockwhisker ×1 | 65m | 25,000 coins |
+| Garden Wonders | Sprigtail ×1, Petalwing ×1, Blossom Hopper ×1, Mossback ×1 | 60m | 30,000 coins |
+| Waterside Wonders | Aquadot ×2, Mirrorfin ×1 | 120m | 100,000 coins |
+| Future Wildlife | Voltglider ×1, Prismdrake ×1, Auroracrown ×1 | 450m | 750,000 coins |
+
+These sample rates and set compositions are provisional; ensure rewards do not dominate city income or grant population outside the time-only clone system. Cards may be stockpiled, and multiple sets may overlap, but inventory copies are consumed only for the exchange selected. UI should show available/required quantities and a confirmation when exchanging scarce cards. No direct player-to-player trading or monetization implied.
+
 ## 9. Progress tracker and next work
 
 | Milestone | State |
@@ -350,7 +367,7 @@ Rarity counts: 4 common, 4 uncommon, 3 rare, 1 legendary. All conditions referen
 | Core economy and maintenance | Owner-defined mechanics; proposed prices/timers, not simulated |
 | 30 functional buildings | All 30 design-approved; 193 exact slots, rates and issue types documented; balance testing pending |
 | 20+ decorations | 20 designs approved; prices and happiness provisional pending balance testing; artwork pending |
-| Creature collection and Gallery | 12 test creature cards and habitat survey system proposed; owner approval pending; complete Gallery/UI design pending |
+| Creature collection and Gallery | 12 test cards and habitat surveys proposed; duplicate cards and set-for-reward exchanges owner-approved; reward specifics/Gallery UI pending |
 | Tutorial, balancing, implementation | Pending |
 | Godot/Android build and testing | Pending; no implementation or testing claimed |
 
@@ -380,3 +397,5 @@ Asset production requirement after planning: 20 house directional sprites (10 de
 - **2026-12-18 — Gene phase accepted; decoration roster drafted:** owner confirmed proceeding to decorations. Documented 20 proposed decorations with footprints, materials, prices, unlock thresholds, happiness and concepts. Happiness rules retained; artwork and gameplay tests pending. No code or assets modified. Next: approve decoration roster, then design creature collection.
 
 - **2026-12-18 — Decoration phase accepted; creature discovery drafted:** owner confirmed proceeding to creatures. All 20 decorations documented as approved, numbers adjustable. Proposed optional habitat-based deterministic surveys, 12 test/30 launch cards, unique collection without extra currency or economy effects; roster and timers awaiting approval. No code or artwork modified. Next: review creature collection and design Gallery.
+
+- **2026-12-18 — Creature collection revision:** owner requires duplicate card copies and exchanging specific sets/groups for rewards. Updated collection/inventory separation and repeat-survey proposal; sample exchange sets and coin rewards documented for review, not approved or tested. No code/assets modified.
