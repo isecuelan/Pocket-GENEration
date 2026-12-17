@@ -25,7 +25,27 @@ const SPECS = {
  "Farm":{"size":Vector2i(3,3),"base":"dirt","cost":7500,"time":60,"job":"Farmer","pop":4,"slots":{"Farmer":[4,4],"Driver":[1,5]}},
  "General Store":{"size":Vector2i(1,1),"base":"brick","cost":10000,"time":60,"job":"Merchant","pop":4,"slots":{"Merchant":[1,5],"Cashier":[1,4],"Stock Clerk":[1,3]}},
  "Workshop":{"size":Vector2i(2,1),"base":"concrete","cost":15000,"time":120,"job":"Mechanic","pop":6,"slots":{"Mechanic":[2,6],"Carpenter":[1,5],"Plumber":[1,5],"Technician":[1,6]}},
- "Bakery":{"size":Vector2i(1,1),"base":"brick","cost":20000,"time":180,"job":"Baker","pop":8,"slots":{"Baker":[2,5],"Cashier":[1,4]}}
+ "Bakery":{"size":Vector2i(1,1),"base":"brick","cost":20000,"time":180,"job":"Baker","pop":8,"slots":{"Baker":[2,5],"Cashier":[1,4]}},
+ "Flower Bed":{"id":"D01","size":Vector2i(1,1),"base":"grass","cost":500,"time":0,"job":"","pop":2,"slots":{},"happiness":1},
+ "Park Bench":{"id":"D02","size":Vector2i(1,1),"base":"brick","cost":800,"time":0,"job":"","pop":2,"slots":{},"happiness":1},
+ "Street Lamp":{"id":"D03","size":Vector2i(1,1),"base":"concrete","cost":1200,"time":0,"job":"","pop":4,"slots":{},"happiness":1},
+ "Small Tree":{"id":"D04","size":Vector2i(1,1),"base":"grass","cost":1800,"time":0,"job":"","pop":4,"slots":{},"happiness":2},
+ "Shrub Planter":{"id":"D05","size":Vector2i(1,1),"base":"brick","cost":2200,"time":0,"job":"","pop":6,"slots":{},"happiness":2},
+ "Sakura Tree":{"id":"D06","size":Vector2i(1,1),"base":"grass","cost":8000,"time":0,"job":"","pop":10,"slots":{},"happiness":3},
+ "Town Statue":{"id":"D07","size":Vector2i(1,1),"base":"brick","cost":12000,"time":0,"job":"","pop":12,"slots":{},"happiness":3},
+ "Fountain":{"id":"D08","size":Vector2i(2,2),"base":"brick","cost":18000,"time":0,"job":"","pop":14,"slots":{},"happiness":4},
+ "Playground":{"id":"D09","size":Vector2i(2,2),"base":"grass","cost":25000,"time":0,"job":"","pop":16,"slots":{},"happiness":5},
+ "Community Garden":{"id":"D10","size":Vector2i(2,2),"base":"grass","cost":35000,"time":0,"job":"","pop":20,"slots":{},"happiness":6},
+ "Modern Sculpture":{"id":"D11","size":Vector2i(1,1),"base":"concrete","cost":60000,"time":0,"job":"","pop":24,"slots":{},"happiness":3},
+ "Park Clock":{"id":"D12","size":Vector2i(1,1),"base":"brick","cost":75000,"time":0,"job":"","pop":28,"slots":{},"happiness":3},
+ "Garden Pergola":{"id":"D13","size":Vector2i(2,1),"base":"grass","cost":95000,"time":0,"job":"","pop":32,"slots":{},"happiness":4},
+ "Reflecting Pool":{"id":"D14","size":Vector2i(2,2),"base":"concrete","cost":140000,"time":0,"job":"","pop":40,"slots":{},"happiness":7},
+ "Pocket Park":{"id":"D15","size":Vector2i(2,2),"base":"grass","cost":200000,"time":0,"job":"","pop":45,"slots":{},"happiness":8},
+ "Neon Planter":{"id":"D16","size":Vector2i(1,1),"base":"concrete","cost":350000,"time":0,"job":"","pop":60,"slots":{},"happiness":4},
+ "Solar Sculpture":{"id":"D17","size":Vector2i(1,1),"base":"concrete","cost":500000,"time":0,"job":"","pop":70,"slots":{},"happiness":4},
+ "Holographic Monument":{"id":"D18","size":Vector2i(2,1),"base":"concrete","cost":750000,"time":0,"job":"","pop":90,"slots":{},"happiness":6},
+ "Levitation Fountain":{"id":"D19","size":Vector2i(2,2),"base":"concrete","cost":1200000,"time":0,"job":"","pop":110,"slots":{},"happiness":10},
+ "Grand Monument":{"id":"D20","size":Vector2i(3,3),"base":"brick","cost":2000000,"time":0,"job":"","pop":150,"slots":{},"happiness":14}
 }
 var coins:float = 50000.0
 var capacity:int = 30
@@ -103,7 +123,7 @@ func road_mask(p:Vector2i)->int:
  for i in range(4):
   if roads.has(p+DIRS[i]): mask |= 1<<i
  for b in buildings:
-  if entrance_road(b)==p: mask |= 1<<((b.face+2)%4)
+  if not is_decoration_kind(b.kind) and entrance_road(b)==p: mask |= 1<<((b.face+2)%4)
  return mask
 
 func tile_used()->int:
@@ -222,12 +242,68 @@ func remove_residence(i:int)->String:
  return ""
 
 
+static func is_decoration_kind(kind:String)->bool:
+ return SPECS.has(kind) and SPECS[kind].has("happiness")
+
+func is_decoration(i:int)->bool:
+ return i>=0 and i<buildings.size() and is_decoration_kind(buildings[i].kind)
+
+func decoration_count(kind:String)->int:
+ var count=0
+ for b in buildings:
+  if b.kind==kind and is_decoration_kind(kind):count+=1
+ return count
+
+func placed_happiness()->int:
+ var total=0
+ for b in buildings:total+=int(SPECS[b.kind].get("happiness",0))
+ return total
+
+func happiness_cap()->int:
+ return roundi(capacity*0.4)
+
+func happiness_discount()->float:
+ return minf(0.2,0.2*placed_happiness()/maxi(1,happiness_cap()))
+
+func discounted_price(base:int)->int:
+ return roundi(base*(1.0-happiness_discount()))
+
+func build_price(kind:String)->int:
+ if not SPECS.has(kind):return 0
+ var base:int=SPECS[kind].cost
+ return base if is_decoration_kind(kind) else discounted_price(base)
+
+func decoration_move_error(i:int,p:Vector2i,face:int)->String:
+ if not is_decoration(i):return "Select a decoration."
+ var size=footprint(buildings[i].kind,face)
+ for x in range(size.x):
+  for y in range(size.y):
+   var q=p+Vector2i(x,y);var occupant=building_at(q)
+   if not inside(q) or roads.has(q) or (occupant>=0 and occupant!=i):return "Footprint is blocked or outside map."
+ return ""
+
+func move_decoration(i:int,p:Vector2i,face:int)->String:
+ var err=decoration_move_error(i,p,face)
+ if err!="":return err
+ var b=buildings[i];b.pos=p;b.face=face;b.size=footprint(b.kind,face)
+ for x in range(b.size.x):
+  for y in range(b.size.y):terrain.erase(p+Vector2i(x,y))
+ return ""
+
+func remove_decoration(i:int)->String:
+ if not is_decoration(i):return "Select a decoration."
+ buildings.remove_at(i)
+ for c in clones:
+  if c.get("home",-1)>i:c.home-=1
+  if c.building>i:c.building-=1
+ return ""
+
 func build_unlock_error(kind:String)->String:
  if not SPECS.has(kind) or kind in ["Town Hall","Genesis Lab"]: return "Not buildable in prototype."
  var spec=SPECS[kind]
  if spec.job!="" and not known.has(spec.job): return "Discover "+spec.job+" first."
  if clones.size()<spec.pop: return "Population required: "+str(spec.pop)
- if kind!="Basic Residence":
+ if kind!="Basic Residence" and not is_decoration_kind(kind):
   for b in buildings:
    if b.kind==kind: return "Only one copy in this prototype."
  return ""
@@ -236,21 +312,23 @@ func placement_error(kind:String,p:Vector2i,face:int)->String:
  var err=build_unlock_error(kind)
  if err!="":return err
  var spec=SPECS[kind]
- if coins<spec.cost: return "Not enough coins."
+ if coins<build_price(kind): return "Not enough coins."
  var s=footprint(kind,face)
  if tile_used()+s.x*s.y>capacity: return "Not enough deployable capacity."
  for x in range(s.x):
   for y in range(s.y):
    var q=p+Vector2i(x,y)
    if not inside(q) or roads.has(q) or building_at(q)>=0: return "Footprint is blocked or outside map."
- if not roads.has(entrance_road({"pos":p,"size":s,"face":face})): return "Door must face an adjacent road. Rotate or choose another tile."
+ if not is_decoration_kind(kind) and not roads.has(entrance_road({"pos":p,"size":s,"face":face})): return "Door must face an adjacent road. Rotate or choose another tile."
  return ""
 
 func build(kind:String,p:Vector2i,face:int)->String:
  var err=placement_error(kind,p,face)
  if err!="": return err
- coins-=SPECS[kind].cost
- _add(kind,p,face,false)
+ var price=build_price(kind)
+ coins-=price
+ _add(kind,p,face,is_decoration_kind(kind))
+ buildings.back().paid=price
  var s=footprint(kind,face)
  for x in range(s.x):
   for y in range(s.y):terrain.erase(p+Vector2i(x,y))
@@ -268,7 +346,7 @@ func add_road(p:Vector2i)->String:
 func move_road(src:Vector2i,dst:Vector2i)->String:
  if not roads.has(src) or not inside(dst) or roads.has(dst) or building_at(dst)>=0: return "Invalid road move."
  for b in buildings:
-  if entrance_road(b)==src: return "Keep the building's entrance connected. Choose a different road."
+  if not is_decoration_kind(b.kind) and entrance_road(b)==src: return "Keep the building's entrance connected. Choose a different road."
  roads.erase(src)
  roads[dst]=true
  terrain.erase(dst)
@@ -628,8 +706,11 @@ func advance(delta:float)->void:
     remaining=0 if ready_count==3 else clone_seconds()+remaining
   delta-=step
 
-func expansion_price()->int:
+func expansion_base_price()->int:
  return roundi(25000*pow(1.25,expansion_count))
+
+func expansion_price()->int:
+ return discounted_price(expansion_base_price())
 
 func expand()->String:
  var price=expansion_price()

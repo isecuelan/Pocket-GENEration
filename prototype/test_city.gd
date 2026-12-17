@@ -240,5 +240,47 @@ func _initialize():
  check(gallery.redeem_exchange("E001")=="" and gallery.exchange_history["E001"]==2 and gallery.coins==gallery_coins+10000,"repeatable exchange valid with replenished cards")
  gallery.grant_card("C001","claim-6",4);gallery.grant_card("C002","claim-7",4)
  check(gallery.redeem_exchange("E001","txn-1")=="" and gallery.redeem_exchange("E001","txn-1")!="" and gallery.card_quantity("C001")==2 and gallery.card_quantity("C002")==2,"duplicate confirmed transaction rejected even when extra stock exists")
+ var decor=Model.new()
+ var decorations:Array=[]
+ for kind in Model.SPECS:
+  if Model.is_decoration_kind(kind):decorations.append(kind)
+ check(decorations.size()==20 and Model.SPECS["Grand Monument"].happiness==14 and Model.SPECS["Grand Monument"].size==Vector2i(3,3),"all twenty approved decoration specs present")
+ check(decor.build_unlock_error("Small Tree").contains("Population") and decor.build_unlock_error("Flower Bed")=="","population-only unlocks")
+ var base_coins=decor.coins
+ check(decor.build("Flower Bed",Vector2i(0,0),3)=="" and decor.coins==base_coins-500 and decor.placed_happiness()==1 and decor.tile_used()==10 and decor.buildings[3].remaining==0,"instant road-free decoration with full price and actual capacity")
+ check(decor.build("Flower Bed",Vector2i(0,1),3)=="" and decor.decoration_count("Flower Bed")==2 and decor.placed_happiness()==2,"duplicate decorations allowed")
+ check(decor.happiness_cap()==12 and is_equal_approx(decor.happiness_discount(),0.2*2/12) and decor.build_price("Basic Residence")==4833 and decor.build_price("Park Bench")==800,"happiness discounts houses, not decorations")
+ check(decor.upgrade_price(1)==3000 and decor.income()==8,"upgrades excluded and decor earns no income")
+ var move_coins=decor.coins
+ check(decor.move_decoration(3,Vector2i(7,7),2)=="" and decor.coins==move_coins and decor.placed_happiness()==2 and decor.building_at(Vector2i(0,0))<0,"free relocation preserves happiness and frees previous tile")
+ check(decor.move_decoration(3,Vector2i(3,7),2)!="" and decor.building_at(Vector2i(7,7))==3,"blocked move leaves placement intact")
+ check(decor.remove_decoration(3)=="" and decor.coins==move_coins and decor.placed_happiness()==1 and decor.tile_used()==10 and decor.decoration_count("Flower Bed")==1,"removal releases capacity and happiness without refund")
+ var road_mask_before=decor.road_mask(Vector2i(3,7))
+ check(decor.build("Park Bench",Vector2i(2,7),2)=="" and decor.road_mask(Vector2i(3,7))==road_mask_before,"decoration never creates road junction")
+ check(decor.move_road(Vector2i(3,7),Vector2i(7,4))=="","decoration does not prevent adjacent road relocation")
+ check(decor.build("Basic Residence",Vector2i(0,2),3)=="" and decor.buildings.back().paid==4833,"actual discounted construction cost recorded")
+ var spread=Model.new();spread.capacity=50
+ for decor_n in range(10):spread._add("Flower Bed",Vector2i(0,0),3,true)
+ check(spread.happiness_cap()==20 and is_equal_approx(spread.happiness_discount(),0.1),"50 capacity and 10 happiness gives 10 percent")
+ for decor_n in range(10):spread._add("Flower Bed",Vector2i(0,0),3,true)
+ check(is_equal_approx(spread.happiness_discount(),0.2) and spread.expansion_price()==20000,"20 happiness at capacity 50 gives 20 percent")
+ var expansion_before=spread.coins
+ check(spread.expand().begins_with("Capacity") and spread.coins==expansion_before-20000 and spread.capacity==60 and spread.happiness_cap()==24 and is_equal_approx(spread.happiness_discount(),1.0/6),"expansion charges old-cap discount then dilutes percentage")
+ for decor_n in range(5):spread._add("Flower Bed",Vector2i(0,0),3,true)
+ check(spread.placed_happiness()==25 and is_equal_approx(spread.happiness_discount(),0.2),"excess placed happiness retained but discount capped")
+ var large=Model.new()
+ for decor_n in range(14):large.clones.append({"job":"Mayor","building":-1,"home":-1})
+ large.capacity=10
+ check(large.placement_error("Fountain",Vector2i(6,6),3).contains("capacity"),"large decoration cannot exceed capacity")
+ large.capacity=50
+ check(large.build("Fountain",Vector2i(6,6),3)=="" and large.tile_used()==13 and large.placed_happiness()==4,"large decoration consumes exact 2x2 footprint")
+ decor.known["Builder"]=true
+ var office_cost=decor.build_price("Construction Office")
+ check(office_cost==4833 and decor.build("Construction Office",Vector2i(2,0),2)=="" and decor.buildings.back().paid==office_cost,"workplace discount records actual construction spend")
+ decor.advance(30)
+ var office_index=decor.buildings.size()-1
+ check(decor.workplace_refund(office_index)==2416,"workplace sale refund uses discounted actual spend")
+ var road_coins=decor.coins
+ check(decor.add_road(Vector2i(7,7))=="" and decor.coins==road_coins-250,"road price unaffected by happiness")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)

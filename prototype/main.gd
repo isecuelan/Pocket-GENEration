@@ -148,7 +148,10 @@ var shop_button:Button
 var daily_button:Button
 var gallery_button:Button
 var gene_shards:int=0 # placeholder while premium systems are unimplemented
-var happiness:int=0 # placeholder while decorations/happiness are unimplemented
+var decoration_move_button:Button
+var decoration_rotate_button:Button
+var decoration_remove_button:Button
+var decoration_confirm:Button
 func _ready():
  texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  for m in ["grass","brick","dirt","concrete"]:
@@ -307,7 +310,7 @@ func _clear_sheet(kind:String,title:String):
 func _close_sheet():
  gallery_exchange_token=""
  _close_shuttle_tray();_close_vacancy();_close_tenant_detail();chosen_tenant=-1;transfer_clone=-1
- if Model.SPECS.has(mode) or mode in TERRAIN_OPTIONS:toast.text="Tap an empty tile to build."
+ if Model.SPECS.has(mode) or mode in TERRAIN_OPTIONS or mode=="Move decoration":toast.text="Tap an empty tile to build."
  lab_selected_slot=-1;sheet.hide();sheet_kind="";mode="Inspect";selected=-1;target_tile=NO_TILE;move_source=NO_TILE;blueprint_selected=false;_hide_placement_actions();queue_redraw()
 
 func _open_build(p:Vector2i,category:String="Residential"):
@@ -323,8 +326,11 @@ func _set_build_category(category:String):
  category_buttons[category].set_pressed_no_signal(true)
  for child in build_grid.get_children():build_grid.remove_child(child);child.queue_free()
  build_cards.clear()
- for kind in BUILD_OPTIONS:
-  var group="Terrain" if kind in TERRAIN_OPTIONS else ("Residential" if Model.SPECS[kind].has("beds") else "Workplaces")
+ var options=BUILD_OPTIONS.duplicate()
+ for kind in Model.SPECS:
+  if Model.is_decoration_kind(kind):options.append(kind)
+ for kind in options:
+  var group="Terrain" if kind in TERRAIN_OPTIONS else ("Decorations" if Model.is_decoration_kind(kind) else ("Residential" if Model.SPECS[kind].has("beds") else "Workplaces"))
   if category!=group:continue
   var b=_button(build_grid,"",func():_open_preview(kind))
   b.custom_minimum_size=Vector2(230,88);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -332,8 +338,6 @@ func _set_build_category(category:String):
   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
   b.accessibility_name=kind
   build_cards[kind]=b
- if category=="Decorations":
-  _label(build_grid,"Decorations coming in a later phase.",15)
  _refresh_build_cards()
  sheet_scroll.scroll_vertical=0
 
@@ -344,7 +348,7 @@ func _unlock_error(kind:String)->String:
 
 func _price(kind:String)->int:
  if kind in TERRAIN_OPTIONS:return 250 if kind=="New road" else 0
- return Model.SPECS[kind].cost
+ return city.build_price(kind)
 
 func _can_choose(kind:String)->bool:
  return _unlock_error(kind)=="" and city.coins>=_price(kind)
@@ -365,6 +369,7 @@ func _refresh_build_cards():
    var footprint=Vector2i.ONE if kind in TERRAIN_OPTIONS else city.footprint(kind,face)
    var detail="%d×%d"%[footprint.x,footprint.y]
    if kind not in TERRAIN_OPTIONS and Model.SPECS[kind].has("beds"):detail+=" · %d residents"%Model.SPECS[kind].beds
+   if Model.is_decoration_kind(kind):detail+="\n+%d happiness"%Model.SPECS[kind].happiness
    b.text="%s\n%s coins · %s"%["Road" if kind=="New road" else kind,_format(_price(kind)),detail]
    b.tooltip_text="" if affordable else "Not enough coins"
   b.add_theme_stylebox_override("disabled",_style(Color("202e28") if locked else Color("16201c"),Color("34433c")))
@@ -390,7 +395,7 @@ func _hide_placement_actions():
 
 func _sync_placement_actions():
  _hide_placement_actions()
- if not Model.SPECS.has(mode) and mode not in TERRAIN_OPTIONS and mode!="Move tenant":return
+ if not Model.SPECS.has(mode) and mode not in TERRAIN_OPTIONS and mode not in ["Move tenant","Move decoration"]:return
  cancel_button.show()
  cancel_button.position=Vector2(476,238)
  if not Model.SPECS.has(mode) or not blueprint_selected:return
@@ -420,7 +425,8 @@ func _confirm_build():
  if not Model.SPECS.has(mode) or not blueprint_selected:return
  var error=city.build(mode,target_tile,face)
  if error!="":_update_blueprint();return
- _close_sheet();_say("Construction started.")
+ var decor=Model.is_decoration_kind(mode)
+ _close_sheet();_say("Decoration placed." if decor else "Construction started.")
 
 func _tenant_grid(parent:Node)->GridContainer:
  var grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6);parent.add_child(grid)
@@ -789,6 +795,7 @@ func _refresh_residence():
 func _open_workplace(i:int):
  if i<0 or i>=city.buildings.size():return
  if city.is_residence(i):_open_residence(i);return
+ if city.is_decoration(i):_open_decoration(i);return
  selected=i;target_tile=NO_TILE;mode="Inspect"
  var b=city.buildings[i]
  if b.kind=="Genesis Lab":
@@ -900,6 +907,38 @@ func _refresh_workplace():
  workplace_sell.disabled=city.workplace_sale_error(selected)!=""
  workplace_sell.text="Sell · "+_format(city.workplace_refund(selected))
  workplace_sell.tooltip_text=city.workplace_sale_error(selected)
+
+func _open_decoration(i:int):
+ if not city.is_decoration(i):return
+ selected=i;target_tile=NO_TILE
+ var b=city.buildings[i];var spec=Model.SPECS[b.kind]
+ _clear_sheet("decoration",b.kind)
+ info=_label(sheet_content,"",17,Color("bde5a2"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ decoration_move_button=_button(sheet_content,"Move for free",func():
+  if not city.is_decoration(selected):return
+  sheet.hide();sheet_kind="";mode="Move decoration";target_tile=NO_TILE
+  _sync_placement_actions();_say("Tap a clear destination for the decoration.")
+ )
+ decoration_rotate_button=_button(sheet_content,"Rotate",func():
+  if not city.is_decoration(selected):return
+  var current=city.buildings[selected]
+  var err=city.move_decoration(selected,current.pos,2 if current.face==3 else 3)
+  _say("Decoration rotated." if err=="" else err)
+ )
+ decoration_remove_button=_button(sheet_content,"Remove · no refund",func():
+  if not city.is_decoration(selected):return
+  _clear_sheet("decoration_remove","Remove decoration?")
+  var current=city.buildings[selected]
+  _label(sheet_content,"Lose %d happiness. No coin refund."%Model.SPECS[current.kind].happiness,16).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  decoration_confirm=_button(sheet_content,"Confirm removal",func():
+   if sheet_kind!="decoration_remove":return
+   var err=city.remove_decoration(selected)
+   if err=="":_close_sheet();_say("Decoration removed.")
+   else:_say(err)
+  )
+  _button(sheet_content,"Back",func():_open_decoration(selected))
+ )
+ _refresh();queue_redraw()
 
 func _open_road(p:Vector2i):
  selected=-1;target_tile=p;mode="Inspect"
@@ -1348,7 +1387,8 @@ func _refresh():
  shards_label.text="Shards  "+_format(gene_shards)
  professions_label.text="Professions  %d/60"%city.known.size()
  coins_label.text="Coins  "+_format(floori(city.coins))
- happiness_label.text="Happiness  %d/%d"%[happiness,roundi(city.capacity*0.4)]
+ happiness_label.text="Happiness  %d/%d"%[mini(city.placed_happiness(),city.happiness_cap()),city.happiness_cap()]
+ happiness_label.tooltip_text="Placed happiness: %d · Discount: %.2f%%"%[city.placed_happiness(),city.happiness_discount()*100]
  tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
  ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
  shuttle_button.text="Shuttle %d/%d"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
@@ -1360,7 +1400,10 @@ func _refresh():
  if sheet_kind=="workplace":_refresh_workplace();return
  if sheet_kind in ["lab","lab_splice"]:_refresh_lab();return
  if not is_instance_valid(info):return
- if sheet_kind=="expansion":info.text="%d → %d tiles | %s coins"%[city.capacity,city.capacity+10,_format(city.expansion_price())]
+ if sheet_kind=="expansion":info.text="%d → %d tiles | %s coins\nHappiness discount: %.2f%%"%[city.capacity,city.capacity+10,_format(city.expansion_price()),city.happiness_discount()*100]
+ elif sheet_kind=="decoration" and city.is_decoration(selected):
+  var spec=Model.SPECS[city.buildings[selected].kind]
+  info.text="+%d happiness · %d tile(s)\nCity discount: %.2f%%"%[spec.happiness,spec.size.x*spec.size.y,city.happiness_discount()*100]
 
 func center(p:Vector2i)->Vector2:
  return origin+Vector2(64*(p.x-p.y),32*(p.x+p.y))*zoom
@@ -1391,17 +1434,19 @@ func _draw():
    if i>=0:
     var b=city.buildings[i]
     var tint=Color(0.30,0.68,0.71,0.43) if b.remaining<=0 else Color(0.90,0.68,0.31,0.55)
+    if city.is_decoration(i):tint=Color(0.45,0.78,0.30,0.48)
     draw_colored_polygon(diamond(c),tint)
     if selected==i:
      var d=diamond(c);d.append(d[0]);draw_polyline(d,Color("ffe28a"),2)
-    if p==city.door_tile(b):
+    if not city.is_decoration(i) and p==city.door_tile(b):
      var d=Model.DIRS[b.face];var end=c+(center(p+d)-c)*0.5
      draw_line(c,end,Color("d8f5f1"),4)
      draw_circle(end,4,Color("f8df85"))
  for i in range(city.buildings.size()):
   var b=city.buildings[i];var c=center(b.pos)+Vector2(0,-8)
   var label=b.kind if b.remaining<=0 else b.kind+" "+str(ceili(b.remaining))+"s"
-  if b.kind=="Genesis Lab":label=_lab_map_label()
+  if city.is_decoration(i):label+=" · +%d"%Model.SPECS[b.kind].happiness
+  elif b.kind=="Genesis Lab":label=_lab_map_label()
   elif city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
   elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=" · Tap to work"
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
@@ -1425,7 +1470,7 @@ func _draw():
     var d=diamond(center(target_tile+Vector2i(x,y)))
     if Model.SPECS.has(mode):draw_colored_polygon(d,Color(0.15,0.78,0.92,0.32) if valid else Color(0.9,0.22,0.25,0.32))
     d.append(d[0]);draw_polyline(d,Color("b9f0c7") if valid else Color("ef7777"),2)
-  if Model.SPECS.has(mode):
+  if Model.SPECS.has(mode) and not Model.is_decoration_kind(mode):
    var door=city.door_tile({"pos":target_tile,"size":s,"face":face})
    var dc=center(door);var edge=(dc+center(door+Model.DIRS[face]))/2.0
    draw_line(dc,edge,Color("f8df85"),3);draw_circle(edge,4,Color("f8df85"))
@@ -1452,6 +1497,12 @@ func _map_click(pos:Vector2):
   return
  if Model.SPECS.has(mode):
   target_tile=p;blueprint_selected=true;_update_blueprint();return
+ if mode=="Move decoration":
+  if not city.is_decoration(selected):_close_sheet();return
+  var err=city.move_decoration(selected,p,city.buildings[selected].face)
+  if err=="":_close_sheet();_say("Decoration moved.")
+  else:_say(err)
+  return
  if mode=="Move road" and city.inside(move_source):
   var err=city.move_road(move_source,p)
   if err=="":_close_sheet();_say("Road moved.")
