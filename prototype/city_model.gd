@@ -17,6 +17,7 @@ const SPECS = {
 var coins:float = 50000.0
 var capacity:int = 30
 var roads:Dictionary = {}
+var terrain:Dictionary = {} # sparse plains; unspecified cells are grass
 var buildings:Array[Dictionary] = []
 var clones:Array[Dictionary] = []
 var known:Dictionary = {"Mayor":true,"Secretary":true}
@@ -87,7 +88,7 @@ func housing()->int:
 func _add(kind:String,p:Vector2i,face:int,done:bool)->void:
  buildings.append({"kind":kind,"pos":p,"size":footprint(kind,face),"face":face,"remaining":0.0 if done else float(SPECS[kind].time)})
 
-func placement_error(kind:String,p:Vector2i,face:int)->String:
+func build_unlock_error(kind:String)->String:
  if not SPECS.has(kind) or kind in ["Town Hall","Genesis Lab"]: return "Not buildable in prototype."
  var spec=SPECS[kind]
  if spec.job!="" and not known.has(spec.job): return "Discover "+spec.job+" first."
@@ -95,6 +96,12 @@ func placement_error(kind:String,p:Vector2i,face:int)->String:
  if kind!="Basic Residence":
   for b in buildings:
    if b.kind==kind: return "Only one copy in this prototype."
+ return ""
+
+func placement_error(kind:String,p:Vector2i,face:int)->String:
+ var err=build_unlock_error(kind)
+ if err!="":return err
+ var spec=SPECS[kind]
  if coins<spec.cost: return "Not enough coins."
  var s=footprint(kind,face)
  if tile_used()+s.x*s.y>capacity: return "Not enough deployable capacity."
@@ -110,6 +117,9 @@ func build(kind:String,p:Vector2i,face:int)->String:
  if err!="": return err
  coins-=SPECS[kind].cost
  _add(kind,p,face,false)
+ var s=footprint(kind,face)
+ for x in range(s.x):
+  for y in range(s.y):terrain.erase(p+Vector2i(x,y))
  return ""
 
 func add_road(p:Vector2i)->String:
@@ -118,6 +128,7 @@ func add_road(p:Vector2i)->String:
  if coins<250: return "Not enough coins."
  coins-=250
  roads[p]=true
+ terrain.erase(p)
  return ""
 
 func move_road(src:Vector2i,dst:Vector2i)->String:
@@ -126,6 +137,15 @@ func move_road(src:Vector2i,dst:Vector2i)->String:
   if entrance_road(b)==src: return "Keep the building's entrance connected. Choose a different road."
  roads.erase(src)
  roads[dst]=true
+ terrain.erase(dst)
+ return ""
+
+func paint_terrain(kind:String,p:Vector2i)->String:
+ if kind=="New road":return add_road(p)
+ if kind not in ["Grass","Plains"]:return "Unknown terrain."
+ if not inside(p) or roads.has(p) or building_at(p)>=0:return "Terrain requires an empty tile."
+ if kind=="Grass":terrain.erase(p)
+ else:terrain[p]="dirt"
  return ""
 
 func slot_count(i:int,job:String)->int:

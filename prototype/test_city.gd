@@ -61,5 +61,17 @@ func _initialize():
  check(reach.size()==60,"60 genes reachable")
  var full=Model.new();full.clones.append({"job":"Secretary","building":0});full.clones.append({"job":"Janitor","building":0})
  check(is_equal_approx(full.income(),19.5),"full occupancy +50%")
+ var ground=Model.new()
+ var terrain_coins=ground.coins
+ var terrain_used=ground.tile_used()
+ check(ground.paint_terrain("Plains",Vector2i(0,0))=="" and ground.terrain.get(Vector2i(0,0))=="dirt","plains paint stored")
+ check(ground.paint_terrain("Grass",Vector2i(0,0))=="" and not ground.terrain.has(Vector2i(0,0)),"grass restores default ground")
+ check(ground.coins==terrain_coins and ground.tile_used()==terrain_used,"terrain consumes no coins or capacity")
+ check(ground.paint_terrain("Plains",Vector2i(1,2))!="" and ground.paint_terrain("Grass",Vector2i(1,3))!="","terrain cannot erase structures or existing roads")
+ check(ground.paint_terrain("New road",Vector2i(0,0))!="","terrain road tool preserves unlock gate")
+ ground.roads_unlocked=true;ground.coins=250
+ ground.paint_terrain("Plains",Vector2i(0,0))
+ check(ground.paint_terrain("New road",Vector2i(0,0))=="" and ground.coins==0 and not ground.terrain.has(Vector2i(0,0)),"road placed once and clears ground material")
+ check(ground.paint_terrain("New road",Vector2i(0,1))!="" and not ground.roads.has(Vector2i(0,1)),"insufficient coins block additional road")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)
