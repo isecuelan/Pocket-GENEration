@@ -1,0 +1,11 @@
+# Pocket GENEration — foundation prototype v0.1
+
+Open `project.godot` in Godot 4.8 (Compatibility renderer) and press F6/F5 (F5 runs the main scene). This is a separate, disposable prototype; the repository's original assets remain untouched. The 15 PNGs here are byte-identical copies of approved road and 1x1 base assets.
+
+## Controls
+- Click a tile; choose Inspect, Move road, New road or a building from the right panel. Use Rotate for SW/SE. Middle mouse drag and wheel zoom. Road moves keep existing building entrances connected.
+- Build another Basic Residence; wait for a ready blank; splice Mayor + Mayor for Builder. Build Construction Office and assign the Builder. Its completion unlocks new roads. Continue with Janitor, Farmer and Merchant. Use the 10x test toggle if desired. Select a workplace and assign/unassign compatible staff. Gene selectors support all 58 test recipes. Expand capacity at the trial price (+10; physical map remains fixed). Reset starts a fresh sandbox.
+- Starting map 8x8, 16 roads, 50,000 coins, 30 deployable capacity, two employed clones. Genesis Lab uses a provisional 2x2 footprint. Structures are colored footprint markers, not approved finished sprites. Straight/curve/T/crossroad masks use original PNGs; single-end variants are temporary runtime composites, isolated road defaults to NW-SE straight. Draw order is back to front. Road price 250 and expansion 25,000 ×1.25^n are unapproved trial values, no happiness discounts applied yet.
+
+## Verified
+Godot 4.8 headless editor import and main scene launched. Run `godot --headless --path . --script test_city.gd` for 51 checks (all passed), including the completed tutorial route, all 16 masks, 60 reachable genes, exact assignments, 22/s tutorial income, 3-ready limit, full occupancy, and construction road unlock. Visual rendering on a real display and Android touch UI were not tested; no claim of sprite-level visual verification. No save/load, offline accumulation, housing upgrades, maintenance, happiness, creature cards, Gene Shards, full tutorial UI, building duplication, later-stage workplaces or expandable physical map yet. All are planned. No premium functionality or time skips except explicit 10x debug toggle. Prototype runs in-memory with reset.

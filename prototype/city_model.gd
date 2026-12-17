@@ -1,0 +1,228 @@
+extends RefCounted
+class_name CityModel
+
+const SIZE = 8
+const DIRS = [Vector2i(-1,0), Vector2i(0,-1), Vector2i(1,0), Vector2i(0,1)] # NW NE SE SW
+const ROAD_FILES = {5:"01_NW_SE",10:"02_NE_SW",9:"03_NW_SW",3:"04_NW_NE",6:"05_NE_SE",12:"06_SW_SE",13:"07_NW_SE_SW",7:"08_NW_NE_SE",11:"09_NW_NE_SW",14:"10_NE_SE_SW",15:"11_ALL"}
+const SPECS = {
+ "Town Hall":{"size":Vector2i(2,2),"base":"concrete","cost":15000,"time":60,"job":"Mayor","pop":2,"slots":{"Mayor":[1,5],"Secretary":[2,3],"Janitor":[1,2]}},
+ "Genesis Lab":{"size":Vector2i(2,2),"base":"concrete","cost":0,"time":0,"job":"","pop":2,"slots":{}},
+ "Basic Residence":{"size":Vector2i(1,1),"base":"grass","cost":5000,"time":30,"job":"","pop":2,"beds":2,"slots":{}},
+ "Construction Office":{"size":Vector2i(2,1),"base":"dirt","cost":5000,"time":30,"job":"Builder","pop":2,"slots":{"Builder":[2,3],"Carpenter":[1,4],"Secretary":[1,4]}},
+ "Farm":{"size":Vector2i(3,3),"base":"dirt","cost":7500,"time":60,"job":"Farmer","pop":4,"slots":{"Farmer":[4,4],"Driver":[1,5]}},
+ "General Store":{"size":Vector2i(1,1),"base":"brick","cost":10000,"time":60,"job":"Merchant","pop":4,"slots":{"Merchant":[1,5],"Cashier":[1,4],"Stock Clerk":[1,3]}},
+ "Workshop":{"size":Vector2i(2,1),"base":"concrete","cost":15000,"time":120,"job":"Mechanic","pop":6,"slots":{"Mechanic":[2,6],"Carpenter":[1,5],"Plumber":[1,5],"Technician":[1,6]}},
+ "Bakery":{"size":Vector2i(1,1),"base":"brick","cost":20000,"time":180,"job":"Baker","pop":8,"slots":{"Baker":[2,5],"Cashier":[1,4]}}
+}
+var coins:float = 50000.0
+var capacity:int = 30
+var roads:Dictionary = {}
+var buildings:Array[Dictionary] = []
+var clones:Array[Dictionary] = []
+var known:Dictionary = {"Mayor":true,"Secretary":true}
+var recipes:Dictionary = {}
+var ready_count:int = 0
+var remaining:float = 30.0
+var roads_unlocked:bool = false
+var expansion_count:int = 0
+
+func _init():
+ var rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/recipes.json"))
+ for r in rows:
+  recipes[pair_key(r.a,r.b)] = r.job
+ for x in range(8): roads[Vector2i(x,3)] = true
+ for y in range(8): roads[Vector2i(3,y)] = true
+ roads[Vector2i(2,2)] = true
+ _add("Town Hall",Vector2i(4,1),3,true)
+ _add("Basic Residence",Vector2i(1,2),3,true)
+ _add("Genesis Lab",Vector2i(1,4),2,true)
+ clones.append({"job":"Mayor","building":0})
+ clones.append({"job":"Secretary","building":0})
+
+static func pair_key(a:String,b:String)->String:
+ var v = [a,b]
+ v.sort()
+ return "|".join(v)
+
+func inside(p:Vector2i)->bool:
+ return p.x>=0 and p.y>=0 and p.x<SIZE and p.y<SIZE
+
+func footprint(kind:String,face:int)->Vector2i:
+ var s:Vector2i = SPECS[kind].size
+ return Vector2i(s.y,s.x) if face==2 else s
+
+func door_tile(b:Dictionary)->Vector2i:
+ var p:Vector2i=b.pos
+ var s:Vector2i=b.size
+ return p+Vector2i(s.x-1,0) if b.face==2 else p+Vector2i(0,s.y-1)
+
+func entrance_road(b:Dictionary)->Vector2i:
+ return door_tile(b)+DIRS[b.face]
+
+func building_at(p:Vector2i)->int:
+ for i in range(buildings.size()):
+  var b=buildings[i]
+  if Rect2i(b.pos,b.size).has_point(p): return i
+ return -1
+
+func road_mask(p:Vector2i)->int:
+ var mask:int=0
+ for i in range(4):
+  if roads.has(p+DIRS[i]): mask |= 1<<i
+ for b in buildings:
+  if entrance_road(b)==p: mask |= 1<<((b.face+2)%4)
+ return mask
+
+func tile_used()->int:
+ var total=0
+ for b in buildings: total+=b.size.x*b.size.y
+ return total
+
+func housing()->int:
+ var n=0
+ for b in buildings:
+  if b.remaining<=0: n+=SPECS[b.kind].get("beds",0)
+ return n
+
+func _add(kind:String,p:Vector2i,face:int,done:bool)->void:
+ buildings.append({"kind":kind,"pos":p,"size":footprint(kind,face),"face":face,"remaining":0.0 if done else float(SPECS[kind].time)})
+
+func placement_error(kind:String,p:Vector2i,face:int)->String:
+ if not SPECS.has(kind) or kind in ["Town Hall","Genesis Lab"]: return "Not buildable in prototype."
+ var spec=SPECS[kind]
+ if spec.job!="" and not known.has(spec.job): return "Discover "+spec.job+" first."
+ if clones.size()<spec.pop: return "Population required: "+str(spec.pop)
+ if kind!="Basic Residence":
+  for b in buildings:
+   if b.kind==kind: return "Only one copy in this prototype."
+ if coins<spec.cost: return "Not enough coins."
+ var s=footprint(kind,face)
+ if tile_used()+s.x*s.y>capacity: return "Not enough deployable capacity."
+ for x in range(s.x):
+  for y in range(s.y):
+   var q=p+Vector2i(x,y)
+   if not inside(q) or roads.has(q) or building_at(q)>=0: return "Footprint is blocked or outside map."
+ if not roads.has(entrance_road({"pos":p,"size":s,"face":face})): return "Door must face an adjacent road. Rotate or choose another tile."
+ return ""
+
+func build(kind:String,p:Vector2i,face:int)->String:
+ var err=placement_error(kind,p,face)
+ if err!="": return err
+ coins-=SPECS[kind].cost
+ _add(kind,p,face,false)
+ return ""
+
+func add_road(p:Vector2i)->String:
+ if not roads_unlocked: return "Complete Construction Office to unlock roads."
+ if not inside(p) or roads.has(p) or building_at(p)>=0: return "Road placement blocked."
+ if coins<250: return "Not enough coins."
+ coins-=250
+ roads[p]=true
+ return ""
+
+func move_road(src:Vector2i,dst:Vector2i)->String:
+ if not roads.has(src) or not inside(dst) or roads.has(dst) or building_at(dst)>=0: return "Invalid road move."
+ for b in buildings:
+  if entrance_road(b)==src: return "Keep the building's entrance connected. Choose a different road."
+ roads.erase(src)
+ roads[dst]=true
+ return ""
+
+func slot_count(i:int,job:String)->int:
+ var n=0
+ for c in clones:
+  if c.building==i and c.job==job: n+=1
+ return n
+
+func assign_one(i:int)->String:
+ if i<0 or i>=buildings.size(): return "Select a workplace."
+ var b=buildings[i]
+ if b.remaining>0: return "Construction is in progress."
+ var slots=SPECS[b.kind].slots
+ for c in clones:
+  if c.building==-1 and slots.has(c.job) and slot_count(i,c.job)<slots[c.job][0]:
+   c.building=i
+   return "Assigned "+c.job+"."
+ return "No free compatible clone/slot."
+
+func unassign_one(i:int)->String:
+ for c in clones:
+  if c.building==i:
+   c.building=-1
+   return "Unassigned "+c.job+"."
+ return "No assigned staff."
+
+func income()->float:
+ var sum:float=0.0
+ for i in range(buildings.size()):
+  var b=buildings[i]
+  if b.remaining>0 or not roads.has(entrance_road(b)): continue
+  var slots=SPECS[b.kind].slots
+  var max_slots=0
+  var staffed=0
+  var rate:float=0
+  for job in slots:
+   var n=slot_count(i,job)
+   max_slots+=slots[job][0]
+   staffed+=n
+   rate+=n*slots[job][1]
+  sum+=rate*(1.5 if max_slots>0 and staffed==max_slots else 1.0)
+ return sum
+
+func clone_seconds()->float:
+ var p=clones.size()
+ if p<10:return 30
+ if p<20:return 60
+ if p<30:return 120
+ if p<50:return 300
+ if p<75:return 600
+ if p<100:return 900
+ if p<150:return 1800
+ return 2700 if p<200 else (3600 if p<300 else (5400 if p<500 else 7200))
+
+func splice(a:String,b:String)->String:
+ if not known.has(a) or not known.has(b):return "Discover both genes first."
+ var job=recipes.get(pair_key(a,b),"")
+ if job=="":return "No compatible gene combination."
+ return produce(job)
+
+func produce(job:String)->String:
+ if ready_count<=0:return "Wait for a ready blank clone."
+ if clones.size()>=housing():return "Build another residence first."
+ ready_count-=1
+ if remaining<=0: remaining=clone_seconds()
+ var is_new=not known.has(job)
+ known[job]=true
+ clones.append({"job":job,"building":-1})
+ return ("Discovered " if is_new else "Produced ")+job+"!"
+
+func reproduce(job:String)->String:
+ if not known.has(job):return "Discover this profession first."
+ return produce(job)
+
+func advance(delta:float)->void:
+ # Tiny fixed slices preserve construction-completion income boundaries.
+ while delta>0.00001:
+  var step:float=minf(delta,0.25)
+  coins+=income()*step
+  for b in buildings:
+   if b.remaining>0:
+    b.remaining=maxf(0.0,b.remaining-step)
+    if b.remaining==0 and b.kind=="Construction Office": roads_unlocked=true
+  if ready_count<3:
+   remaining-=step
+   if remaining<=0:
+    ready_count+=1
+    remaining=0 if ready_count==3 else clone_seconds()+remaining
+  delta-=step
+
+func expansion_price()->int:
+ return roundi(25000*pow(1.25,expansion_count))
+
+func expand()->String:
+ var price=expansion_price()
+ if coins<price:return "Not enough coins."
+ coins-=price
+ capacity+=10
+ expansion_count+=1
+ return "Capacity +10 (physical map is fixed in this test)."

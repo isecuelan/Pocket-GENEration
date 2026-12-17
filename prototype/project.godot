@@ -1,0 +1,11 @@
+config_version=5
+[application]
+config/name="Pocket GENEration | Foundation Prototype"
+run/main_scene="res://main.tscn"
+[display]
+window/size/viewport_width=1200
+window/size/viewport_height=820
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
