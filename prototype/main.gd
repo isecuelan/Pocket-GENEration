@@ -170,7 +170,15 @@ var speed_label:Button
 var shop_button:Button
 var daily_button:Button
 var gallery_button:Button
-var gene_shards:int=0 # placeholder while premium systems are unimplemented
+var reward_view:String="Daily"
+var reward_daily_cells:Array[Label]=[]
+var reward_achievement_buttons:Dictionary={}
+var reward_achievement_labels:Dictionary={}
+var reward_claim_button:Button
+var reward_status:Label
+var reward_feedback:Label
+var reward_day_shown:int=-1
+var reward_count_shown:int=-1
 var decoration_move_button:Button
 var decoration_rotate_button:Button
 var decoration_remove_button:Button
@@ -1021,10 +1029,117 @@ func _open_expansion():
 func _open_quick(kind:String):
  selected=-1;target_tile=NO_TILE;move_source=NO_TILE;mode="Inspect"
  if kind=="Gallery":_open_gallery();return
+ if kind=="Daily rewards":reward_view="Daily";_open_rewards();return
  _clear_sheet("quick",kind)
  if kind=="Shop":
   _label(sheet_content,"Gene Shard purchasing and card packs are not implemented yet.",17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- else:_label(sheet_content,"Daily reward system is not implemented yet.",17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+
+func _reward_today()->int:
+ var day=Model.reward_day(Time.get_unix_time_from_system())
+ # Do not unlock a reward on a calendar day older than the saved clock watermark.
+ if persistence_enabled and saves!=null and day<Model.reward_day(saves.watermark):return -1
+ return day
+
+func _reward_text(item:Dictionary,reveal:bool=false)->String:
+ var parts:Array[String]=[]
+ if item.coins>0:parts.append(_format(item.coins)+" coins")
+ if item.shards>0:parts.append(str(item.shards)+" Gene Shards")
+ if item.card!="":
+  var data=city.creature_catalog[item.card]
+  parts.append(data.name if reveal or city.creature_discovered.has(item.card) else data.rarity+" creature card")
+ return " + ".join(parts)
+
+func _open_rewards(message:String=""):
+ _clear_sheet("rewards","Daily rewards")
+ sheet.position=Vector2(8,160);sheet.size=Vector2(524,704);sheet.set_deferred("size",Vector2(524,704))
+ sheet_scroll.custom_minimum_size=Vector2(490,630)
+ reward_daily_cells.clear();reward_achievement_buttons.clear();reward_achievement_labels.clear();reward_claim_button=null
+ var tabs=HBoxContainer.new();sheet_content.add_child(tabs)
+ for tab in ["Daily","Achievements"]:
+  var b=_button(tabs,tab,func():reward_view=tab;_open_rewards())
+  b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.toggle_mode=true;b.set_pressed_no_signal(tab==reward_view)
+ reward_status=_label(sheet_content,"",16,Color("bde5a2"));reward_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ reward_feedback=_label(sheet_content,message,16,Color("f2d18a"));reward_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ reward_feedback.visible=message!=""
+ if message!="":
+  reward_feedback.modulate.a=0.2
+  reward_feedback.create_tween().tween_property(reward_feedback,"modulate:a",1.0,0.32)
+ if reward_view=="Daily":
+  _label(sheet_content,"Missed days do not reset your progress.",14,Color("9bc4b1"))
+  var grid=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6);sheet_content.add_child(grid)
+  for i in range(Model.Rewards.DAILY.size()):
+   var panel=PanelContainer.new();panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL;panel.custom_minimum_size=Vector2(146,112)
+   panel.add_theme_stylebox_override("panel",_style(Color("20382f"),Color("496858")));grid.add_child(panel)
+   var l=_label(panel,"",15);l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+   l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;reward_daily_cells.append(l)
+  reward_claim_button=_button(sheet_content,"Claim today's reward",_claim_daily_reward)
+  _label(sheet_content,"One reward per UTC calendar day. Cycle repeats after day 7.",13,Color("9bc4b1")).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ else:
+  var ordered=Model.Rewards.ACHIEVEMENTS.duplicate()
+  ordered.sort_custom(func(a,b):return _achievement_order(a.id)<_achievement_order(b.id))
+  for item in ordered:
+   var row=HBoxContainer.new();sheet_content.add_child(row)
+   var l=_label(row,"",15);l.size_flags_horizontal=Control.SIZE_EXPAND_FILL;l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+   reward_achievement_labels[item.id]=l
+   var id:String=item.id
+   var b=_button(row,"Claim",func():_claim_achievement_reward(id));b.custom_minimum_size=Vector2(104,52)
+   reward_achievement_buttons[id]=b
+ _refresh_rewards()
+
+func _achievement_order(id:String)->int:
+ match city.achievement_status(id):
+  "ready":return 0
+  "locked":return 1
+  _:return 2
+
+func _refresh_rewards():
+ if sheet_kind!="rewards":return
+ if reward_view=="Daily":
+  reward_day_shown=_reward_today();reward_count_shown=city.daily_claim_count
+  var index=city.daily_reward_index()
+  var available=city.daily_available(reward_day_shown)
+  reward_status.text="Cycle %d  ·  %d/7 claimed"%[floori(city.daily_claim_count/7.0)+1,index]
+  for i in range(reward_daily_cells.size()):
+   var label=reward_daily_cells[i]
+   var state="Claimed" if i<index else ("Ready" if available else "Tomorrow") if i==index else "Upcoming"
+   label.text="Day %d\n%s\n%s"%[i+1,_reward_text(Model.Rewards.DAILY[i]),state]
+   label.modulate=Color("bde5a2") if i==index and available else Color("9bc4b1") if i<index else Color("bac5bf")
+  reward_claim_button.disabled=not available
+  reward_claim_button.text="Claim today's reward" if available else "Clock unavailable" if reward_day_shown<0 else "Already claimed today"
+ else:
+  reward_status.text="%d/%d achievements claimed"%[city.achievement_claims.size(),Model.Rewards.ACHIEVEMENTS.size()]
+  for id in reward_achievement_buttons:
+   var item=city.achievement_data(id);var state=city.achievement_status(id)
+   var progress=mini(city.achievement_progress(item.metric),int(item.target))
+   reward_achievement_labels[id].text="%s  ·  %d/%d\n%s"%[item.title,progress,item.target,_reward_text(item)]
+   var button=reward_achievement_buttons[id]
+   button.disabled=state!="ready";button.text="Claimed" if state=="claimed" else "Claim" if state=="ready" else "Locked"
+
+func _commit_reward(before:Dictionary,err:String,reward:Dictionary):
+ if err!="":
+  reward_feedback.text=err;reward_feedback.show();_refresh_rewards();return
+ # Reward claim and its wallet/inventory changes checkpoint together; don't
+ # show a successful claim if the write failed. No unrelated state rolls back.
+ if not _save_now():
+  for field in ["coins","gene_shards","daily_claim_count","daily_last_day","achievement_claims","card_claims","creature_inventory","creature_discovered"]:
+   city.set(field,before[field])
+  reward_feedback.text="Reward not claimed. Save failed; please retry.";reward_feedback.show()
+  _refresh();queue_redraw();return
+ _open_rewards("Received: "+_reward_text(reward,true));_refresh();queue_redraw()
+
+func _claim_daily_reward():
+ if sheet_kind!="rewards" or reward_view!="Daily":return
+ var today=_reward_today()
+ if today!=reward_day_shown:_refresh_rewards();return
+ var reward=Model.Rewards.DAILY[city.daily_reward_index()]
+ var before=SaveStore.capture(city)
+ _commit_reward(before,city.claim_daily(today,reward_count_shown),reward)
+
+func _claim_achievement_reward(id:String):
+ if sheet_kind!="rewards" or reward_view!="Achievements":return
+ var before=SaveStore.capture(city)
+ _commit_reward(before,city.claim_achievement(id),city.achievement_data(id))
 
 func _gallery_filter(parent:Node,items:Array)->OptionButton:
  var option=OptionButton.new();option.fit_to_longest_item=false;option.clip_text=true
@@ -1610,7 +1725,7 @@ func _process(delta):
   if not _save_now():toast.text=save_warning
  if tick>=0.2:tick=0;_refresh();queue_redraw()
 func _refresh():
- shards_label.text="Shards  "+_format(gene_shards)
+ shards_label.text="Shards  "+_format(city.gene_shards)
  professions_label.text="Professions  %d/60"%city.known.size()
  coins_label.text="Coins  "+_format(floori(city.coins))
  happiness_label.text="Happiness  %d/%d"%[mini(city.placed_happiness(),city.happiness_cap()),city.happiness_cap()]
@@ -1625,6 +1740,7 @@ func _refresh():
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
  if sheet_kind=="workplace":_refresh_workplace();return
  if sheet_kind=="surveys":_refresh_surveys();return
+ if sheet_kind=="rewards":_refresh_rewards();return
  if sheet_kind in ["lab","lab_splice"]:_refresh_lab();return
  if not is_instance_valid(info):return
  if sheet_kind=="expansion":

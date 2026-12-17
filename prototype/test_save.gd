@@ -194,6 +194,34 @@ func run():
  ui2.reset_confirm_button.pressed.emit()
  check(ui2.city.coins==50000 and ui2.city.clones.size()==2 and ui2.saves.generation>=2,"confirmed reset also saves fresh city")
  root.remove_child(ui2);ui2.queue_free()
+ var reward_model=Model.new();var rs=temp_store()
+ var legacy_reward=Store.capture(reward_model)
+ for field in ["gene_shards","daily_claim_count","daily_last_day","achievement_claims"]:legacy_reward.erase(field)
+ var migrated=Store.restore(legacy_reward)
+ check(migrated!=null and migrated.gene_shards==0 and migrated.daily_claim_count==0 and migrated.daily_last_day==-1,"old v1 save migrates reward fields")
+ for day in range(20000,20007):reward_model.claim_daily(day,reward_model.daily_claim_count)
+ reward_model.roads_unlocked=true;reward_model.claim_achievement("A007")
+ check(rs.write(reward_model,meta(),20006*86400.0),"daily and achievement rewards saved together")
+ var restored=rs.load_city(20006*86400.0).city
+ check(restored.daily_claim_count==7 and restored.gene_shards==5 and restored.card_quantity("C001")==1 and restored.card_quantity("C005")==1 and restored.card_quantity("C002")==1,"reward wallet and card inventory restore")
+ check(restored.claim_daily(20006,7)!="" and restored.claim_achievement("A007")!="","reload blocks daily and achievement replays")
+ var bad_reward=Store.capture(restored);bad_reward.gene_shards=-1
+ check(Store.restore(bad_reward)==null,"negative shard balance rejected")
+ bad_reward=Store.capture(restored);bad_reward.card_claims.erase("daily-2")
+ check(Store.restore(bad_reward)==null,"missing daily card ledger rejected")
+ bad_reward=Store.capture(restored);bad_reward.achievement_claims["bad"]=true
+ check(Store.restore(bad_reward)==null,"unknown achievement rejected")
+ bad_reward=Store.capture(restored);bad_reward.daily_last_day=-1
+ check(Store.restore(bad_reward)==null,"inconsistent daily date rejected")
+ var reward_ui=load("res://main.tscn").instantiate();reward_ui.save_directory=temp_store().directory;root.add_child(reward_ui)
+ await process_frame
+ reward_ui._open_quick("Daily rewards");reward_ui.saves.blocked=true
+ var old_coins=reward_ui.city.coins
+ reward_ui.reward_claim_button.pressed.emit()
+ check(reward_ui.city.daily_claim_count==0 and reward_ui.city.coins==old_coins and reward_ui.reward_feedback.text.contains("Save failed"),"failed reward checkpoint rolls back claim and balance")
+ reward_ui.saves.blocked=false;reward_ui.reward_claim_button.pressed.emit()
+ check(reward_ui.city.daily_claim_count==1 and reward_ui.city.coins==old_coins+2000,"retry succeeds once")
+ root.remove_child(reward_ui);reward_ui.queue_free()
  for dir in dirs:
   for name in DirAccess.get_files_at(dir):DirAccess.remove_absolute(dir.path_join(name))
   DirAccess.remove_absolute(dir)

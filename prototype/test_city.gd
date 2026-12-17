@@ -518,5 +518,25 @@ func _initialize():
  for t in range(2,timestamps.size()):
   if timestamps[t]-timestamps[t-2]<=900:obeys=false
  check(timestamps.size()>=2 and timestamps[0]>=600 and obeys,"actual randomized online schedule obeys rolling two incidents per 900 seconds")
+ var rewards=Model.new()
+ check(Model.reward_day(86399.9)==0 and Model.reward_day(86400)==1,"daily UTC boundary")
+ check(rewards.claim_daily(-1,0)!="" and rewards.daily_available(20000),"invalid calendar day blocked")
+ check(rewards.claim_daily(20000,0)=="" and rewards.coins==52000 and rewards.daily_claim_count==1,"day one reward is explicit coins")
+ check(rewards.claim_daily(20000,1)!="" and rewards.claim_daily(19999,1)!="" and rewards.claim_daily(20001,0)!="","same-day, rollback, and stale daily claim blocked")
+ check(rewards.claim_daily(20005,1)=="" and rewards.gene_shards==1,"missed days do not reset or skip reward")
+ check(rewards.claim_daily(20006,2)=="" and rewards.card_quantity("C001")==1 and rewards.creature_discovered.has("C001"),"daily card joins shared inventory")
+ for day in range(20007,20011):check(rewards.claim_daily(day,rewards.daily_claim_count)=="","daily cycle claim "+str(day))
+ check(rewards.daily_reward_index()==0 and rewards.gene_shards==5 and rewards.card_quantity("C005")==1 and rewards.coins==62000,"seven claims complete cycle with correct rewards")
+ for day in range(20011,20014):rewards.claim_daily(day,rewards.daily_claim_count)
+ check(rewards.card_quantity("C001")==2,"repeat cycle awards duplicate card")
+ check(rewards.achievement_status("A007")=="locked" and rewards.claim_achievement("A007")!="" and rewards.claim_achievement("unknown")!="","locked/unknown achievement blocked")
+ rewards.roads_unlocked=true
+ check(rewards.achievement_status("A007")=="ready" and rewards.claim_achievement("A007")=="" and rewards.card_quantity("C002")==1,"construction milestone grants shared card")
+ var reward_coins=rewards.coins
+ check(rewards.claim_achievement("A007")!="" and rewards.coins==reward_coins and rewards.achievement_status("A007")=="claimed","achievement one-time ledger")
+ check(rewards.achievement_progress("population")==2 and rewards.achievement_progress("professions")==2 and rewards.achievement_progress("creatures")==3,"live achievement progress")
+ rewards.advance_offline(100000)
+ check(rewards.daily_claim_count==10 and rewards.achievement_claims.size()==1,"offline simulation never automatically claims rewards")
+ check(Model.Rewards.ACHIEVEMENTS.size()==12 and Model.Rewards.DAILY.size()==7,"fixed trial reward roster")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)

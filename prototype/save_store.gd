@@ -4,7 +4,7 @@ const Model=preload("res://city_model.gd")
 const VERSION=1
 const MAGIC="PGSAVE01"
 const MAX_BYTES=16*1024*1024
-const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait"]
+const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait","gene_shards","daily_claim_count","daily_last_day","achievement_claims"]
 var directory:String
 var generation:int=0
 var current_slot:int=-1
@@ -43,6 +43,14 @@ static func restore(state:Variant)->Model:
   state=state.duplicate(true);state["duplicate_unlocked"]=false
  if not state.has("maintenance_wait"):
   state=state.duplicate(true);state["maintenance_wait"]=Model.INCIDENT_FIRST
+ # Optional additions to existing schema 1. New fields migrate without affecting balances.
+ var reward_defaults={"gene_shards":0,"daily_claim_count":0,"daily_last_day":-1,"achievement_claims":{}}
+ for key in reward_defaults:
+  if not state.has(key):
+   state=state.duplicate(true);state[key]=reward_defaults[key]
+ if not _integer(state.gene_shards) or not _integer(state.daily_claim_count) or not _integer(state.daily_last_day,-1,1000000000):return null
+ if (state.daily_claim_count==0)!=(state.daily_last_day==-1) or state.daily_claim_count>state.daily_last_day+1:return null
+ if not state.achievement_claims is Dictionary:return null
  for k in FIELDS:
   if not state.has(k):return null
  if not _number(state.maintenance_wait,0,Model.INCIDENT_MAX_GAP):return null
@@ -125,6 +133,26 @@ static func restore(state:Variant)->Model:
  for key in ["card_claims","exchange_transactions"]:
   for id in state[key]:
    if not id is String or id.is_empty() or state[key][id]!=true:return null
+ for id in state.achievement_claims:
+  var achievement=city.achievement_data(id)
+  if achievement.is_empty() or state.achievement_claims[id]!=true:return null
+  if achievement.card!="" and not state.card_claims.has("achievement-"+id):return null
+ # The daily claim count and latest calendar day together guard coins/shards,
+ # and the shared card ledger must contain exactly the corresponding card grants.
+ var daily_cards=0
+ for key in state.card_claims:
+  if key.begins_with("daily-"):
+   var serial_text=key.trim_prefix("daily-")
+   if not serial_text.is_valid_int():return null
+   var serial=int(serial_text)
+   if serial_text!=str(serial) or serial<0 or serial>=state.daily_claim_count or Model.Rewards.DAILY[serial%7].card=="":return null
+   daily_cards+=1
+  elif key.begins_with("achievement-"):
+   var id=key.trim_prefix("achievement-")
+   if not state.achievement_claims.has(id) or city.achievement_data(id).card=="":return null
+ var cycles=int(state.daily_claim_count/7.0)
+ var expected_daily_cards=cycles*2+(1 if state.daily_claim_count%7>=3 else 0)
+ if daily_cards!=expected_daily_cards:return null
  var survey=state.active_survey
  if not survey.is_empty():
   if not city.creature_catalog.has(survey.get("id")) or not _integer(survey.get("serial"),1,state.survey_serial) or not _number(survey.get("remaining"),0,city.creature_catalog[survey.id].seconds):return null

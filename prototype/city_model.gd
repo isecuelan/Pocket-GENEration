@@ -7,6 +7,7 @@ const SHUTTLE_CAPACITY=6
 const NAME_UNLOCK_BUILDING="Civil Registry"
 const DUPLICATE_UNLOCK_BUILDING="Engineering Center"
 # Approved duration range; individual timings are owner-delegated trial balancing values.
+const Rewards=preload("res://reward_catalog.gd")
 const Catalog=preload("res://building_catalog.gd")
 const WORK_SECONDS=Catalog.WORK_SECONDS
 const OFFLINE_RATE=0.7
@@ -38,6 +39,10 @@ var exchange_catalog:Dictionary={}
 var creature_discovered:Dictionary={}
 var creature_inventory:Dictionary={}
 var card_claims:Dictionary={}
+var gene_shards:int=0
+var daily_claim_count:int=0
+var daily_last_day:int=-1
+var achievement_claims:Dictionary={}
 var active_survey:Dictionary={}
 var survey_serial:int=0
 var exchange_history:Dictionary={}
@@ -773,6 +778,64 @@ func cancel_survey(serial:int)->String:
  if active_survey.is_empty() or int(active_survey.serial)!=serial:return "No matching survey."
  if survey_state()=="ready":return "Claim the finished survey instead."
  active_survey.clear()
+ return ""
+
+# UTC calendar days, independent of simulation speed and work-session timers.
+static func reward_day(unix:float)->int:
+ return floori(unix/86400.0)
+
+func daily_reward_index()->int:
+ return daily_claim_count%Rewards.DAILY.size()
+
+func daily_available(day:int)->bool:
+ return day>=0 and day>daily_last_day
+
+func _apply_reward(reward:Dictionary,token:String)->String:
+ var card:String=reward.card
+ if card!="":
+  var err=grant_card(card,token)
+  if err!="":return err
+ coins+=int(reward.coins)
+ gene_shards+=int(reward.shards)
+ return ""
+
+func claim_daily(day:int,expected_count:int)->String:
+ if expected_count!=daily_claim_count or not daily_available(day):return "Daily reward already claimed or expired."
+ var err=_apply_reward(Rewards.DAILY[daily_reward_index()],"daily-%d"%daily_claim_count)
+ if err!="":return err
+ daily_claim_count+=1;daily_last_day=day
+ return ""
+
+func achievement_progress(metric:String)->int:
+ match metric:
+  "population":return clones.size()
+  "professions":return known.size()
+  "roads":return int(roads_unlocked)
+  "duplicates":return int(duplicate_unlocked)
+  "expansions":return expansion_count
+  "creatures":return creature_discovered.size()
+  "exchanges":
+   var total=0
+   for n in exchange_history.values():total+=int(n)
+   return total
+ return 0
+
+func achievement_data(id:String)->Dictionary:
+ for item in Rewards.ACHIEVEMENTS:
+  if item.id==id:return item
+ return {}
+
+func achievement_status(id:String)->String:
+ var item=achievement_data(id)
+ if item.is_empty():return "unknown"
+ if achievement_claims.has(id):return "claimed"
+ return "ready" if achievement_progress(item.metric)>=int(item.target) else "locked"
+
+func claim_achievement(id:String)->String:
+ if achievement_status(id)!="ready":return "Achievement not claimable."
+ var err=_apply_reward(achievement_data(id),"achievement-"+id)
+ if err!="":return err
+ achievement_claims[id]=true
  return ""
 
 func card_quantity(id:String)->int:

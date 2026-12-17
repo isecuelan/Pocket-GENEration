@@ -542,5 +542,23 @@ func run():
  ui.city.clones[0].job="Astronaut";ui.city.clones[0].building=space_idx
  ui.city.maintenance_wait=0;ui.city._raise_issue(space_idx,"Launch systems");ui._open_workplace(space_idx);await process_frame
  check(ui.workplace_slots.size()==10 and ui.workplace_repair_button.visible and ui.sheet.get_global_rect().end.y<=901 and ui.workplace_sell.get_global_rect().end.y<=ui.sheet.get_global_rect().end.y,"damaged ten-slot workplace and all controls remain inside portrait popup")
+ ui._close_sheet();ui.city=preload("res://city_model.gd").new()
+ ui.daily_button.pressed.emit();await process_frame
+ check(ui.sheet_kind=="rewards" and ui.reward_daily_cells.size()==7 and not ui.reward_claim_button.disabled,"seven-day calendar accessible from shortcut")
+ check(ui.sheet.get_global_rect().end.y<=907 and ui.sheet.get_global_rect().end.x<=540,"daily popup portrait bounds")
+ var reward_before=ui.city.coins
+ ui.reward_claim_button.pressed.emit();await process_frame
+ check(ui.city.daily_claim_count==1 and ui.city.coins>=reward_before+2000 and ui.reward_claim_button.disabled and ui.reward_feedback.text.contains("Received:"),"daily claim updates panel and balance")
+ ui.reward_claim_button.pressed.emit()
+ check(ui.city.daily_claim_count==1,"direct repeated daily signal cannot replay")
+ ui.reward_view="Achievements";ui._open_rewards();await process_frame
+ check(ui.reward_achievement_buttons.size()==12 and ui.reward_achievement_buttons["A007"].disabled,"achievement rows and locked state")
+ ui.city.roads_unlocked=true;ui._refresh_rewards()
+ check(not ui.reward_achievement_buttons["A007"].disabled,"achievement becomes claimable live")
+ ui.reward_achievement_buttons["A007"].pressed.emit();await process_frame
+ check(ui.city.card_quantity("C002")==1 and ui.reward_achievement_buttons["A007"].disabled and ui.reward_feedback.text.contains("Petalwing"),"achievement claim and card reveal")
+ ui.city.gene_shards=7;ui._refresh()
+ check(ui.shards_label.text=="Shards  7","live Gene Shard balance in header")
+ ui._close_sheet()
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)
