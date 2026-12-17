@@ -40,6 +40,17 @@ var locked_icon:ImageTexture
 var locked_road_icon:ImageTexture
 var info:Label
 var residential_header:HBoxContainer
+var workplace_header:HBoxContainer
+var workplace_title:Label
+var workplace_rate:Label
+var workplace_full_icon:TextureRect
+var workplace_slots:Array[Dictionary]=[]
+var workplace_timer:Button
+var workplace_rotate:Button
+var workplace_sell:Button
+var workplace_sale_confirm:Button
+var employee_choices:Dictionary={}
+var profession_silhouette:ImageTexture
 var normal_sheet_header:HBoxContainer
 var residence_title:Label
 var residence_level:Label
@@ -56,6 +67,17 @@ var detail_clone=-1
 var detail_name:Label
 var detail_profession:Label
 var detail_workplace:Label
+var detail_status:Label
+var detail_find_button:Button
+var vacancy_panel:PanelContainer
+var vacancy_title:Label
+var vacancy_scroll:ScrollContainer
+var vacancy_list:VBoxContainer
+var vacancy_back:Button
+var vacancy_buttons:Dictionary={}
+var vacancy_clone=-1
+var vacancy_origin=""
+var vacancy_source_workplace=-1
 var detail_earnings:Label
 var detail_bonus:Label
 var detail_rename_hint:Label
@@ -195,6 +217,13 @@ func _ui():
  residence_title=_label(residential_header,"",20);residence_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;residence_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  residence_level=_label(residential_header,"",17,Color("bde5a2"));residence_level.custom_minimum_size.x=62;residence_level.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  residential_header.hide()
+ workplace_header=HBoxContainer.new();layout.add_child(workplace_header)
+ workplace_rate=_label(workplace_header,"",15,Color("f8db94"));workplace_rate.custom_minimum_size.x=74;workplace_rate.clip_text=true
+ workplace_title=_label(workplace_header,"",19);workplace_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;workplace_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;workplace_title.clip_text=true
+ workplace_full_icon=TextureRect.new();workplace_full_icon.custom_minimum_size=Vector2(74,38);workplace_full_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;workplace_full_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ var star=Image.new();star.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24'><path fill='white' d='M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'/></svg>")
+ workplace_full_icon.texture=ImageTexture.create_from_image(star);workplace_header.add_child(workplace_full_icon);workplace_header.hide()
+ profession_silhouette=_filled_icon("<circle cx='12' cy='6' r='4'/><path d='M4 23v-5a8 8 0 0 1 16 0v5z'/>")
  build_tabs=HBoxContainer.new();build_tabs.add_theme_constant_override("separation",6);layout.add_child(build_tabs)
  var group=ButtonGroup.new()
  for category in ["Residential","Workplaces","Terrain","Decorations"]:
@@ -212,18 +241,21 @@ func _ui():
  cancel_button=_action("Cancel build","<path d='M6 6l12 12M18 6L6 18'/>",_cancel_active_action)
  _create_shuttle_tray()
  _create_tenant_detail()
+ _create_vacancy_panel()
 
 func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
- house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_tenant_detail()
+ house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
+ workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_rotate=null;workplace_sell=null;workplace_sale_confirm=null
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
  build_tabs.visible=kind=="build"
  var residential=kind=="residential"
- var house_popup=residential or kind=="residence_removal"
- normal_sheet_header.visible=not residential;residential_header.visible=residential
+ var workplace=kind=="workplace"
+ var house_popup=residential or kind in ["residence_removal","workplace","worker_picker","workplace_sale"]
+ normal_sheet_header.visible=not residential and not workplace;residential_header.visible=residential;workplace_header.visible=workplace
  sheet_scroll.custom_minimum_size=Vector2(366 if house_popup else 490,496 if residential else (186 if kind=="build" else 232))
  sheet_content.custom_minimum_size.x=354 if house_popup else 476
  var popup_size=HOUSE_POPUP_SIZE if residential else Vector2(400 if house_popup else 524,300)
@@ -235,7 +267,7 @@ func _clear_sheet(kind:String,title:String):
  sheet.show()
 
 func _close_sheet():
- _close_shuttle_tray();_close_tenant_detail();chosen_tenant=-1;transfer_clone=-1
+ _close_shuttle_tray();_close_vacancy();_close_tenant_detail();chosen_tenant=-1;transfer_clone=-1
  if Model.SPECS.has(mode) or mode in TERRAIN_OPTIONS:toast.text="Tap an empty tile to build."
  sheet.hide();sheet_kind="";mode="Inspect";selected=-1;target_tile=NO_TILE;move_source=NO_TILE;blueprint_selected=false;_hide_placement_actions();queue_redraw()
 
@@ -442,10 +474,13 @@ func _create_tenant_detail():
  detail_edit_row.hide()
  details.add_child(HSeparator.new())
  detail_profession=_label(details,"",15);detail_profession.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail_status=_label(details,"",14,Color("bde5a2"))
  detail_workplace=_label(details,"",15);detail_workplace.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  detail_earnings=_label(details,"",19,Color("f8db94"))
  detail_bonus=_label(details,"",12,Color("bde5a2"));detail_bonus.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- detail_back_button=_button(col,"Back",_close_tenant_detail)
+ var detail_actions=HBoxContainer.new();detail_actions.add_theme_constant_override("separation",6);col.add_child(detail_actions)
+ detail_find_button=_button(detail_actions,"Find vacancy",func():_open_vacancies(detail_clone,"tenant"));detail_find_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ detail_back_button=_button(detail_actions,"Back",_close_tenant_detail);detail_back_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  tenant_detail.hide()
 
 func _resize_tenant_detail():
@@ -489,9 +524,68 @@ func _refresh_tenant_detail():
  if detail_edit_button.disabled:detail_rename_hint.text="Complete Civil Registry to edit names."
  elif not detail_edit_row.visible:detail_rename_hint.text=""
  detail_profession.text=c.job+" · "+city.profession_category(c.job)
+ detail_status.text="Employed" if c.building>=0 else "Unemployed"
  detail_workplace.text="Workplace: "+(city.buildings[c.building].kind if c.building>=0 and c.building<city.buildings.size() else "Unemployed")
  detail_earnings.text="%s (+%s) coins/sec"%[_rate_text(wage.base),_rate_text(wage.housing+wage.full_staff)]
  detail_bonus.text="Home +%s · Fully staffed +%s"%[_rate_text(wage.housing),_rate_text(wage.full_staff)]
+
+func _create_vacancy_panel():
+ vacancy_panel=PanelContainer.new();vacancy_panel.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12));add_child(vacancy_panel)
+ var col=VBoxContainer.new();col.add_theme_constant_override("separation",8);vacancy_panel.add_child(col)
+ vacancy_title=_label(col,"",20);vacancy_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ vacancy_scroll=ScrollContainer.new();vacancy_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;vacancy_scroll.custom_minimum_size=Vector2(366,160);col.add_child(vacancy_scroll)
+ vacancy_list=VBoxContainer.new();vacancy_list.custom_minimum_size.x=354;vacancy_list.add_theme_constant_override("separation",6);vacancy_scroll.add_child(vacancy_list)
+ vacancy_back=_button(col,"Back",_return_from_vacancies)
+ vacancy_panel.hide()
+
+func _open_vacancies(j:int,origin_kind:String):
+ if j<0 or j>=city.clones.size():return
+ vacancy_clone=j;vacancy_origin=origin_kind;vacancy_source_workplace=selected if origin_kind=="workplace" else -1
+ tenant_detail.hide();detail_dim.show()
+ vacancy_title.text=city.clones[j].job+" vacancies"
+ for child in vacancy_list.get_children():vacancy_list.remove_child(child);child.queue_free()
+ vacancy_buttons.clear()
+ var choices=city.employment_options(j)
+ if choices.is_empty():_label(vacancy_list,"No built workplace requires this profession.",15).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ for choice in choices:
+  var i:int=choice.building
+  var b=_button(vacancy_list,"",func():_apply_vacancy(i))
+  b.custom_minimum_size.y=68;b.alignment=HORIZONTAL_ALIGNMENT_LEFT;b.add_theme_font_size_override("font_size",15);b.clip_text=true
+  vacancy_buttons[i]=b
+ var list_height=clampf(choices.size()*74.0,78,460)
+ vacancy_scroll.custom_minimum_size.y=list_height
+ vacancy_panel.size=Vector2(400,list_height+92);vacancy_panel.set_deferred("size",Vector2(400,list_height+92))
+ vacancy_panel.position=Vector2(70,(960-list_height-92)/2)
+ vacancy_panel.show();_refresh_vacancies()
+
+func _refresh_vacancies():
+ if vacancy_clone<0 or vacancy_clone>=city.clones.size():return
+ var action="Apply" if city.clones[vacancy_clone].building<0 else "Transfer"
+ for item in city.employment_options(vacancy_clone):
+  if not vacancy_buttons.has(item.building):continue
+  var b:Button=vacancy_buttons[item.building]
+  b.text="%s · %d vacant · %s coins/sec\n%s"%[item.name,item.vacant,_rate_text(item.rate),action if item.error=="" else item.error]
+  b.disabled=item.error!=""
+
+func _close_vacancy():
+ if not is_instance_valid(vacancy_panel):return
+ vacancy_panel.hide();vacancy_buttons.clear();vacancy_clone=-1
+ if not tenant_detail.visible:detail_dim.hide()
+
+func _return_from_vacancies():
+ var old=vacancy_origin;var j=vacancy_clone
+ _close_vacancy()
+ if old=="tenant":_open_tenant_detail(j)
+
+func _apply_vacancy(i:int):
+ if not vacancy_panel.visible:return
+ var j=vacancy_clone;var old=vacancy_origin;var source=vacancy_source_workplace
+ var err=city.apply_or_transfer(j,i)
+ if err!="":_say(err);_refresh_vacancies();return
+ _close_vacancy()
+ if old=="tenant":_open_tenant_detail(j)
+ else:_open_workplace(source)
+ _say("Worker placed at "+city.buildings[i].kind+".")
 
 func _move_selected_tenant():
  if sheet_kind!="residential":return
@@ -654,21 +748,125 @@ func _refresh_residence():
  resident_note.visible=err!=""
 
 func _open_workplace(i:int):
- if i<0:return
+ if i<0 or i>=city.buildings.size():return
  if city.is_residence(i):_open_residence(i);return
  selected=i;target_tile=NO_TILE;mode="Inspect"
  var b=city.buildings[i]
- _clear_sheet("workplace",b.kind)
- info=_label(sheet_content,"",17,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  if b.kind=="Genesis Lab":
+  _clear_sheet("lab",b.kind)
+  info=_label(sheet_content,"",17,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   gene_a=OptionButton.new();gene_b=OptionButton.new();gene_a.custom_minimum_size.y=40;gene_b.custom_minimum_size.y=40
   sheet_content.add_child(gene_a);sheet_content.add_child(gene_b);_refresh_genes()
   _button(sheet_content,"Splice selected genes",_splice)
   _button(sheet_content,"Reproduce known gene A",_reproduce)
- elif not Model.SPECS[b.kind].slots.is_empty():
-  _button(sheet_content,"Assign compatible clone",func():_say(city.assign_one(selected)))
-  _button(sheet_content,"Unassign one employee",func():_say(city.unassign_one(selected)))
+  _refresh();queue_redraw();return
+ _clear_sheet("workplace",b.kind)
+ workplace_title.text=b.kind
+ workplace_timer=_button(sheet_content,"",_restart_selected_work)
+ workplace_timer.add_theme_font_size_override("font_size",14)
+ var slots=Model.SPECS[b.kind].slots
+ for job in slots:
+  var assigned=city.assigned_workers(i,job)
+  for number in range(int(slots[job][0])):
+   var j:int=assigned[number] if number<assigned.size() else -1
+   var row=HBoxContainer.new();row.add_theme_constant_override("separation",5);sheet_content.add_child(row)
+   var card=_button(row,"",func():_activate_worker_slot(job,j))
+   card.custom_minimum_size.y=48;card.size_flags_horizontal=Control.SIZE_EXPAND_FILL;card.alignment=HORIZONTAL_ALIGNMENT_LEFT;card.clip_text=true
+   card.add_theme_font_size_override("font_size",14);card.add_theme_constant_override("icon_max_width",32)
+   card.icon=tenant_icon if j>=0 else profession_silhouette
+   card.add_theme_color_override("icon_normal_color",Color.WHITE if j>=0 else Color("#54675a"))
+   card.text=job+(" · "+city.tenant_name(j) if j>=0 else " · Vacant")
+   card.accessibility_name=job+(" — "+city.tenant_name(j) if j>=0 else " — assign worker")
+   var transfer=_house_icon(row,"Transfer "+job,"<path d='M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4'/>",func():_open_vacancies(j,"workplace"))
+   transfer.custom_minimum_size=Vector2(44,48);transfer.disabled=j<0
+   var resign=_house_icon(row,"Resign "+job,"<path d='M9 4H4v16h5m5-4 4-4-4-4m-6 4h10'/>",func():_resign_selected(j))
+   resign.custom_minimum_size=Vector2(44,48);resign.disabled=j<0
+   workplace_slots.append({"job":job,"clone":j,"card":card,"transfer":transfer,"resign":resign})
+ sheet_content.add_child(HSeparator.new())
+ var actions=HBoxContainer.new();actions.add_theme_constant_override("separation",6);sheet_content.add_child(actions)
+ workplace_rotate=_button(actions,"Rotate",_rotate_workplace);workplace_rotate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ workplace_sell=_button(actions,"Sell",_open_workplace_sale);workplace_sell.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ _house_icon(actions,"Close workplace","<path d='M6 6l12 12M18 6L6 18'/>",_close_sheet)
+ var height=clampf(176+55*workplace_slots.size(),270,750)
+ sheet_scroll.custom_minimum_size.y=height-64
+ sheet.position=Vector2(70,520-height/2);sheet.size=Vector2(400,height);sheet.set_deferred("size",Vector2(400,height))
  _refresh();queue_redraw()
+
+func _activate_worker_slot(job:String,j:int):
+ if sheet_kind!="workplace":return
+ if j>=0:_open_tenant_detail(j);return
+ _open_worker_picker(job)
+
+func _open_worker_picker(job:String):
+ var i=selected
+ _clear_sheet("worker_picker","Assign "+job)
+ var found=false
+ for j in range(city.clones.size()):
+  if city.assignment_error(i,j,job)!="":continue
+  found=true
+  employee_choices[j]=_button(sheet_content,city.tenant_name(j)+" · "+job,func():_assign_selected(i,j,job))
+ if not found:_label(sheet_content,"No unemployed "+job+" with housing.",15).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ _button(sheet_content,"Back",func():_open_workplace(i))
+ _refresh()
+
+func _assign_selected(i:int,j:int,job:String):
+ if sheet_kind!="worker_picker":return
+ var err=city.assign_worker(i,j,job)
+ if err!="":_say(err);return
+ _open_workplace(i);_say("Worker assigned.")
+
+func _resign_selected(j:int):
+ if sheet_kind!="workplace":return
+ var i=selected;var err=city.resign_worker(i,j)
+ if err!="":_say(err);return
+ _open_workplace(i);_say("Worker resigned.")
+
+func _rotate_workplace():
+ if sheet_kind!="workplace":return
+ var err=city.rotate_workplace(selected)
+ _say("Building rotated." if err=="" else err)
+
+func _open_workplace_sale():
+ if sheet_kind!="workplace":return
+ var err=city.workplace_sale_error(selected)
+ if err!="":_say(err);return
+ var i=selected
+ _clear_sheet("workplace_sale","Confirm sale")
+ info=_label(sheet_content,"%s\nRefund: %s coins\nAll workers must be resigned."%[city.buildings[i].kind,_format(city.workplace_refund(i))],17);info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ workplace_sale_confirm=_button(sheet_content,"Confirm sale",_confirm_workplace_sale)
+ _button(sheet_content,"Back",func():_open_workplace(i))
+
+func _confirm_workplace_sale():
+ if sheet_kind!="workplace_sale":return
+ var err=city.sell_workplace(selected)
+ if err!="":_say(err);return
+ _close_sheet();_say("Workplace sold.")
+
+func _work_time(seconds:float)->String:
+ var n=ceili(seconds)
+ return "%02d:%02d:%02d"%[n/3600,(n%3600)/60,n%60]
+
+func _restart_selected_work():
+ if sheet_kind!="workplace":return
+ var err=city.restart_work(selected)
+ _say("Work session restarted." if err=="" else err)
+
+func _refresh_workplace():
+ if selected<0 or selected>=city.buildings.size():return
+ var b=city.buildings[selected]
+ workplace_rate.text=_rate_text(city.workplace_income(selected))+"/s"
+ var full=city.workplace_multiplier(selected)>1.0
+ workplace_full_icon.modulate=Color("fbe28c") if full else Color("626f67")
+ workplace_full_icon.tooltip_text="Fully staffed: +50%" if full else "Fill every required slot for +50%"
+ workplace_full_icon.mouse_filter=Control.MOUSE_FILTER_STOP
+ var left=city.work_remaining(selected)
+ var can_restart=left<=0 and city.workplace_income(selected,true)>0
+ workplace_timer.text=("Construction: %ds"%ceili(b.remaining)) if b.remaining>0 else ("Tap to restart work" if can_restart else "Work time "+_work_time(left))
+ workplace_timer.disabled=not can_restart
+ workplace_rotate.disabled=b.remaining>0
+ workplace_sell.disabled=city.workplace_sale_error(selected)!=""
+ workplace_sell.text="Sell · "+_format(city.workplace_refund(selected))
+ workplace_sell.tooltip_text=city.workplace_sale_error(selected)
 
 func _open_road(p:Vector2i):
  selected=-1;target_tile=p;mode="Inspect"
@@ -734,12 +932,14 @@ func _refresh():
  ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
  shuttle_button.text="Shuttle %d/%d"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
  if is_instance_valid(tenant_detail) and tenant_detail.visible:_refresh_tenant_detail()
+ if is_instance_valid(vacancy_panel) and vacancy_panel.visible:_refresh_vacancies()
  if sheet_kind=="build":_refresh_build_cards()
  if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
+ if sheet_kind=="workplace":_refresh_workplace();return
  if not is_instance_valid(info):return
  if sheet_kind=="expansion":info.text="%d → %d tiles | %s coins"%[city.capacity,city.capacity+10,_format(city.expansion_price())]
- elif sheet_kind=="workplace" and selected>=0:
+ elif sheet_kind=="lab" and selected>=0:
   var b=city.buildings[selected]
   info.text="Building: %ds"%ceili(b.remaining) if b.remaining>0 else "Operational"
   if b.kind=="Genesis Lab":info.text+="\nReady clones: %d/3"%city.ready_count
@@ -786,6 +986,7 @@ func _draw():
   var b=city.buildings[i];var c=center(b.pos)+Vector2(0,-8)
   var label=b.kind if b.remaining<=0 else b.kind+" "+str(ceili(b.remaining))+"s"
   if city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
+  elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=" · Tap to work"
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
@@ -840,7 +1041,9 @@ func _map_click(pos:Vector2):
   else:_say(err)
   return
  var i=city.building_at(p)
- if i>=0:_open_workplace(i)
+ if i>=0:
+  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:city.restart_work(i)
+  _open_workplace(i)
  elif city.roads.has(p):_open_road(p)
  else:_open_build(p)
 

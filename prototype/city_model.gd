@@ -4,6 +4,14 @@ class_name CityModel
 const SIZE = 8
 const SHUTTLE_CAPACITY=6
 const NAME_UNLOCK_BUILDING="Civil Registry"
+# Approved duration range; individual timings are owner-delegated trial balancing values.
+const WORK_SECONDS={"Town Hall":300,"Construction Office":180,"Farm":900,"General Store":480,"Workshop":600,"Bakery":720,
+ "Restaurant":600,"Medical Clinic":480,"School":900,"Marketplace":720,"Beauty Salon":300,"Post Office":600,
+ "Police Station":900,"Fire Station":900,"Bank":900,"Textile Factory":1800,"Power Station":3600,"Shopping Mall":1200,
+ "Hospital":1800,"University":1800,"Engineering Center":2700,"Media Center":900,"Game Development Studio":1800,"Sports Complex":1200,
+ "Robotics Factory":3600,"AI Research Center":5400,"Observatory":7200,"Bioengineering Institute":5400,"Aerospace Center":7200,"Spaceport":10800}
+const OFFLINE_RATE=0.7
+const WORKPLACE_REFUND_RATE=0.5
 const FIRST_NAMES=["Ari","Alex","Amara","Asa","Ava","Bea","Cai","Cora","Dara","Eli","Emi","Ira","Isla","Jules","Kai","Lina","Luca","Mika","Mira","Niko","Nova","Ren","Rin","Sam","Tala","Theo","Yara","Zia"]
 const LAST_NAMES=["Aster","Bello","Cedar","Cruz","Dawn","Eden","Ferrer","Flores","Gale","Hart","Ito","Jade","Kim","Lane","Lin","Lopez","Mori","Nova","Ortega","Reed","Rivera","Santos","Sol","Stone","Uy","Vale","Wren","Yu"]
 const BASIC_UPGRADE_COSTS=[3000,6000,12000,24000,48000,96000,192000] # provisional documented balance values
@@ -96,7 +104,8 @@ func housing()->int:
  return n
 
 func _add(kind:String,p:Vector2i,face:int,done:bool)->void:
- var b={"kind":kind,"pos":p,"size":footprint(kind,face),"face":face,"remaining":0.0 if done else float(SPECS[kind].time)}
+ var b={"kind":kind,"pos":p,"size":footprint(kind,face),"face":face,"remaining":0.0 if done else float(SPECS[kind].time),"paid":0 if done else SPECS[kind].cost}
+ if not SPECS[kind].slots.is_empty():b.work_left=float(WORK_SECONDS.get(kind,3600))
  if SPECS[kind].has("beds"):b.merge({"level":1,"upgrade_spent":0})
  buildings.append(b)
 
@@ -265,23 +274,113 @@ func slot_count(i:int,job:String)->int:
   if c.building==i and c.job==job and is_residence(c.get("home",-1)): n+=1
  return n
 
+func assigned_workers(i:int,job:String)->Array[int]:
+ var result:Array[int]=[]
+ for j in range(clones.size()):
+  if clones[j].building==i and clones[j].job==job and is_residence(clones[j].get("home",-1)):result.append(j)
+ return result
+
+func assignment_error(i:int,j:int,job:String)->String:
+ if i<0 or i>=buildings.size():return "Select a workplace."
+ if j<0 or j>=clones.size():return "Select a clone."
+ var b=buildings[i];var c=clones[j];var slots=SPECS[b.kind].slots
+ if b.remaining>0:return "Construction is in progress."
+ if not is_residence(c.get("home",-1)):return "Shuttle passengers cannot work."
+ if c.building!=-1:return "Clone already has a workplace."
+ if c.job!=job or not slots.has(job):return "Wrong profession for this slot."
+ if slot_count(i,job)>=slots[job][0]:return "Profession slots are full."
+ return ""
+
+func assign_worker(i:int,j:int,job:String)->String:
+ var err=assignment_error(i,j,job)
+ if err!="":return err
+ clones[j].building=i
+ return ""
+
+func employment_error(j:int,i:int)->String:
+ if j<0 or j>=clones.size():return "Select a clone."
+ if i<0 or i>=buildings.size():return "Select a workplace."
+ var c=clones[j];var b=buildings[i];var slots=SPECS[b.kind].slots
+ if not is_residence(c.get("home",-1)):return "Shuttle passengers cannot work."
+ if not slots.has(c.job):return "Profession not required."
+ if c.building==i:return "Current workplace."
+ if b.remaining>0:return "Construction in progress."
+ if slot_count(i,c.job)>=slots[c.job][0]:return "No vacancy."
+ return ""
+
+func employment_options(j:int)->Array[Dictionary]:
+ var result:Array[Dictionary]=[]
+ if j<0 or j>=clones.size():return result
+ var job:String=clones[j].job
+ for i in range(buildings.size()):
+  var b=buildings[i];var slots=SPECS[b.kind].slots
+  if not slots.has(job):continue
+  result.append({"building":i,"name":b.kind,"vacant":int(slots[job][0])-slot_count(i,job),"rate":slots[job][1],"error":employment_error(j,i)})
+ return result
+
+func apply_or_transfer(j:int,i:int)->String:
+ var err=employment_error(j,i)
+ if err!="":return err
+ # Single assignment field: replacing it is atomic; failed checks preserve the old job.
+ clones[j].building=i
+ return ""
+
+func resign_worker(i:int,j:int)->String:
+ if j<0 or j>=clones.size() or clones[j].building!=i or i<0:return "Select an assigned worker."
+ clones[j].building=-1
+ return ""
+
 func assign_one(i:int)->String:
- if i<0 or i>=buildings.size(): return "Select a workplace."
- var b=buildings[i]
- if b.remaining>0: return "Construction is in progress."
- var slots=SPECS[b.kind].slots
- for c in clones:
-  if c.building==-1 and is_residence(c.get("home",-1)) and slots.has(c.job) and slot_count(i,c.job)<slots[c.job][0]:
-   c.building=i
-   return "Assigned "+c.job+"."
+ for j in range(clones.size()):
+  if assignment_error(i,j,clones[j].job)=="":
+   assign_worker(i,j,clones[j].job)
+   return "Assigned "+clones[j].job+"."
  return "No free compatible clone/slot."
 
 func unassign_one(i:int)->String:
- for c in clones:
-  if c.building==i:
-   c.building=-1
-   return "Unassigned "+c.job+"."
+ for j in range(clones.size()):
+  if clones[j].building==i:
+   resign_worker(i,j)
+   return "Unassigned "+clones[j].job+"."
  return "No assigned staff."
+
+func rotate_workplace(i:int)->String:
+ if i<0 or i>=buildings.size() or SPECS[buildings[i].kind].slots.is_empty():return "Select a workplace."
+ var b=buildings[i]
+ if b.remaining>0:return "Construction is in progress."
+ var face:int=2 if b.face==3 else 3
+ var size:Vector2i=footprint(b.kind,face)
+ for x in range(size.x):
+  for y in range(size.y):
+   var p:Vector2i=b.pos+Vector2i(x,y)
+   if not inside(p) or roads.has(p) or (building_at(p)>=0 and building_at(p)!=i):return "Rotated footprint is blocked."
+ if not roads.has(entrance_road({"pos":b.pos,"size":size,"face":face})):return "Door must face an adjacent road."
+ b.face=face;b.size=size
+ for x in range(size.x):
+  for y in range(size.y):terrain.erase(b.pos+Vector2i(x,y))
+ return ""
+
+func workplace_sale_error(i:int)->String:
+ if i<0 or i>=buildings.size():return "Select a workplace."
+ var b=buildings[i]
+ if b.kind in ["Town Hall","Genesis Lab"] or SPECS[b.kind].slots.is_empty():return "Starting building cannot be sold."
+ if b.remaining>0:return "Construction is in progress."
+ for c in clones:
+  if c.building==i:return "All workers must resign before sale."
+ return ""
+
+func workplace_refund(i:int)->int:
+ if i<0 or i>=buildings.size():return 0
+ return floori(buildings[i].get("paid",0)*WORKPLACE_REFUND_RATE)
+
+func sell_workplace(i:int)->String:
+ var err=workplace_sale_error(i)
+ if err!="":return err
+ coins+=workplace_refund(i);buildings.remove_at(i)
+ for c in clones:
+  if c.get("home",-1)>i:c.home-=1
+  if c.building>i:c.building-=1
+ return ""
 
 func random_tenant_name()->String:
  return FIRST_NAMES[name_rng.randi_range(0,FIRST_NAMES.size()-1)]+" "+LAST_NAMES[name_rng.randi_range(0,LAST_NAMES.size()-1)]
@@ -319,13 +418,13 @@ func workplace_multiplier(i:int)->float:
   staffed+=slot_count(i,job)
  return 1.5 if capacity_sum>0 and staffed==capacity_sum else 1.0
 
-func tenant_earnings(j:int,multiplier:float=-1.0)->Dictionary:
+func tenant_earnings(j:int,multiplier:float=-1.0,ignore_timer:bool=false)->Dictionary:
  var result={"base":0.0,"housing":0.0,"full_staff":0.0,"total":0.0}
  if j<0 or j>=clones.size():return result
  var c=clones[j];var i:int=c.building
  if not is_residence(c.get("home",-1)) or i<0 or i>=buildings.size():return result
  var b=buildings[i]
- if b.remaining>0 or not roads.has(entrance_road(b)):return result
+ if b.remaining>0 or not roads.has(entrance_road(b)) or (not ignore_timer and work_remaining(i)<=0):return result
  var slots=SPECS[b.kind].slots
  if not slots.has(c.job):return result
  result.base=float(slots[c.job][1])
@@ -335,14 +434,46 @@ func tenant_earnings(j:int,multiplier:float=-1.0)->Dictionary:
  result.total=result.base+result.housing+result.full_staff
  return result
 
-func income()->float:
- var sum:float=0.0
- var multipliers:Dictionary={}
+func work_remaining(i:int)->float:
+ if i<0 or i>=buildings.size():return 0.0
+ return float(buildings[i].get("work_left",0.0))
+
+func workplace_income(i:int,ignore_timer:bool=false)->float:
+ if i<0 or i>=buildings.size():return 0.0
+ var result=0.0
+ var factor=workplace_multiplier(i)
  for j in range(clones.size()):
-  var i:int=clones[j].building
-  if not multipliers.has(i):multipliers[i]=workplace_multiplier(i)
-  sum+=tenant_earnings(j,multipliers[i]).total
- return sum
+  if clones[j].building==i:result+=tenant_earnings(j,factor,ignore_timer).total
+ return result
+
+func income()->float:
+ var result=0.0
+ for i in range(buildings.size()):result+=workplace_income(i)
+ return result
+
+func restart_work(i:int)->String:
+ if i<0 or i>=buildings.size() or SPECS[buildings[i].kind].slots.is_empty():return "Select a workplace."
+ if work_remaining(i)>0:return "Work session still active."
+ if workplace_income(i,true)<=0:return "Assign workers and connect the building first."
+ buildings[i].work_left=float(WORK_SECONDS.get(buildings[i].kind,3600))
+ return ""
+
+func _earn_for(seconds:float,factor:float)->float:
+ var earned=0.0
+ for i in range(buildings.size()):
+  var left=work_remaining(i)
+  if left<=0:continue
+  var rate=workplace_income(i)
+  if rate<=0:continue
+  var active=minf(seconds,left)
+  earned+=rate*active*factor
+  buildings[i].work_left=maxf(0.0,left-active)
+ coins+=earned
+ return earned
+
+func advance_offline(elapsed:float)->float:
+ # Only currently productive workplaces pay; each stops at its own remaining work time.
+ return _earn_for(maxf(0.0,elapsed),OFFLINE_RATE)
 
 func clone_seconds()->float:
  var p=clones.size()
@@ -380,7 +511,7 @@ func advance(delta:float)->void:
  # Tiny fixed slices preserve construction-completion income boundaries.
  while delta>0.00001:
   var step:float=minf(delta,0.25)
-  coins+=income()*step
+  _earn_for(step,1.0)
   for b in buildings:
    if b.remaining>0:
     b.remaining=maxf(0.0,b.remaining-step)

@@ -154,5 +154,41 @@ func _initialize():
  check(names.tenant_earnings(0).total==0.0 and names.tenant_earnings(0).housing==0.0 and names.tenant_earnings(1).full_staff==0.0,"shuttle removes tenant earnings and full staffing bonus")
  var naming=Model.new();naming.build("Basic Residence",Vector2i(0,2),3);naming.advance(30)
  check(naming.splice("Mayor","Mayor").begins_with("Discovered") and naming.tenant_name(2)!="Builder" and not naming.tenant_name(2).is_empty(),"successful splicing generates clone name")
+ var work=Model.new()
+ check(work.work_remaining(0)==300 and work.WORK_SECONDS["Spaceport"]==10800,"starter and rare advanced session lengths")
+ var at_start=work.coins
+ work.buildings[0].work_left=0.1
+ work.advance(0.25)
+ check(is_equal_approx(work.coins-at_start,0.8) and work.work_remaining(0)==0 and work.income()==0,"online session expires at exact fractional boundary")
+ check(work.restart_work(0)=="" and work.work_remaining(0)==300 and work.restart_work(0)!="","expired workplace restarts on demand and cannot refill early")
+ work.buildings[0].work_left=10
+ var offline_coins=work.coins
+ check(is_equal_approx(work.advance_offline(60),56.0) and is_equal_approx(work.coins-offline_coins,56.0) and work.work_remaining(0)==0 and work.advance_offline(60)==0,"offline earnings 70 percent only through remaining work session")
+ work.buildings[0].work_left=40000
+ check(is_equal_approx(work.advance_offline(41000),224000.0) and work.work_remaining(0)==0,"offline calculation has no independent ten-hour cap")
+ var jobs=Model.new()
+ jobs.build("Basic Residence",Vector2i(0,2),3);jobs.advance(30);jobs.splice("Mayor","Mayor")
+ jobs.build("Construction Office",Vector2i(2,0),2);jobs.advance(30)
+ var office=4
+ check(jobs.employment_options(1).size()==2 and jobs.employment_error(1,0)=="Current workplace." and jobs.employment_error(1,office)=="","vacancy list includes all matching workplaces and current job")
+ check(jobs.apply_or_transfer(1,office)=="" and jobs.clones[1].building==office and jobs.clones[1].home==1,"atomic transfer preserves residence and changes employer")
+ check(jobs.apply_or_transfer(0,office)!="" and jobs.clones[0].building==0,"incompatible transfer preserves original workplace")
+ check(jobs.apply_or_transfer(2,office)=="" and jobs.clones[2].building==office,"unemployed compatible worker applies")
+ check(jobs.workplace_sale_error(office)!="" and jobs.sell_workplace(office)!="","staffed workplace cannot sell")
+ check(jobs.resign_worker(office,1)=="" and jobs.clones[1].building==-1 and jobs.clones[1].home==1,"resigning preserves home")
+ check(jobs.apply_or_transfer(1,0)=="" and jobs.clones[1].building==0,"resigned worker reapplies elsewhere")
+ check(jobs.resign_worker(office,2)=="" and jobs.workplace_refund(office)==2500,"actual construction refund half")
+ var sale_balance=jobs.coins
+ check(jobs.sell_workplace(office)=="" and jobs.coins==sale_balance+2500 and jobs.building_at(Vector2i(2,0))==-1 and jobs.roads_unlocked,"sale releases footprint without revoking road unlock")
+ check(jobs.sell_workplace(0)!="","starter Town Hall protected")
+ jobs._add("General Store",Vector2i(2,1),3,true)
+ var store=jobs.buildings.size()-1
+ check(jobs.rotate_workplace(store)=="" and jobs.buildings[store].face==2 and jobs.roads.has(jobs.entrance_road(jobs.buildings[store])),"valid rotation preserves road entrance")
+ var other=Model.new();other.build("Basic Residence",Vector2i(0,2),3);other.advance(30);other.splice("Mayor","Mayor");other.build("Construction Office",Vector2i(2,0),2);other.advance(30)
+ check(other.rotate_workplace(4)!="" and other.buildings[4].face==2,"blocked rotation leaves footprint unchanged")
+ other.assign_worker(4,2,"Builder")
+ other.buildings[0].work_left=5;other.buildings[4].work_left=10
+ var exact=other.advance_offline(100)
+ check(is_equal_approx(exact,(8*5+3*10)*0.7) and other.income()==0,"offline stops each workplace independently")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)
