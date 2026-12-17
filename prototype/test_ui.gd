@@ -106,5 +106,24 @@ func run():
  await process_frame
  check(ui.header.position.y+ui.header.size.y<ui.shop_button.get_global_rect().position.y,"header does not overlap shortcuts")
  check(ui.sheet.position.y+ui.sheet.size.y<=907,"sheet fits above footer")
+ ui.city.advance(30)
+ ui._map_click(ui.center(Vector2i(1,2)))
+ check(ui.sheet_kind=="residential" and ui.info.text.contains("Level 1/8") and ui.info.text.contains("Occupants 2/2"),"residence opens dedicated level and occupancy panel")
+ check(ui.resident_list.text.contains("Mayor — Town Hall") and ui.resident_list.text.contains("Secretary — Town Hall"),"residence shows actual occupants and workplace")
+ var upgrade_coins=ui.city.coins
+ ui.house_upgrade_button.pressed.emit()
+ check(ui.city.coins==upgrade_coins-3000 and ui.info.text.contains("Level 2/8") and ui.info.text.contains("+1 coins/sec") and ui.house_remove_button.text=="Sell · 1,500 coins","upgrade refreshes level, bonus and sale refund")
+ ui.house_remove_button.pressed.emit()
+ check(ui.sheet_kind=="residence_removal" and ui.info.text.contains("Refund: 1,500 coins") and ui.info.text.contains("2 residents"),"sale confirmation explains refund and relocation")
+ ui.sheet_content.get_child(ui.sheet_content.get_child_count()-1).pressed.emit()
+ check(ui.sheet_kind=="residential" and ui.city.building_at(Vector2i(1,2))>=0,"sale cancellation retains house")
+ ui.house_remove_button.pressed.emit()
+ var sale_coins=ui.city.coins
+ ui.house_confirm_remove.pressed.emit()
+ check(ui.city.building_at(Vector2i(1,2))<0 and ui.city.coins==sale_coins+1500 and not ui.sheet.visible,"confirmed sale returns refund and closes panel")
+ ui._map_click(ui.center(Vector2i(0,2)))
+ check(ui.sheet_kind=="residential" and ui.info.text.contains("Occupants 2/2") and ui.house_remove_button.disabled,"relocated occupants shown and last residence protected")
+ await process_frame
+ check(ui.sheet.get_global_rect().end.y<=907,"residential panel fits portrait bounds")
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)

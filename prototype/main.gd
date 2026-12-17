@@ -39,6 +39,10 @@ var cancel_button:Button
 var locked_icon:ImageTexture
 var locked_road_icon:ImageTexture
 var info:Label
+var resident_list:Label
+var house_upgrade_button:Button
+var house_remove_button:Button
+var house_confirm_remove:Button
 var gene_a:OptionButton
 var gene_b:OptionButton
 var confirmation:Button
@@ -166,6 +170,7 @@ func _ui():
 
 func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null
+ resident_list=null;house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
@@ -291,8 +296,64 @@ func _confirm_build():
  if error!="":_update_blueprint();return
  _close_sheet();_say("Construction started.")
 
+func _open_residence(i:int):
+ if not city.is_residence(i):return
+ selected=i;target_tile=NO_TILE;mode="Inspect"
+ _clear_sheet("residential",city.buildings[i].kind)
+ info=_label(sheet_content,"",18,Color("d0e3d6"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ resident_list=_label(sheet_content,"",16,Color("e9f4eb"));resident_list.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ house_upgrade_button=_button(sheet_content,"",_upgrade_selected_house)
+ house_remove_button=_button(sheet_content,"",_open_house_removal)
+ _refresh();queue_redraw()
+
+func _upgrade_selected_house():
+ if sheet_kind!="residential":return
+ var err=city.upgrade_residence(selected)
+ _say("Residence upgraded." if err=="" else err)
+
+func _open_house_removal():
+ if sheet_kind!="residential" or not city.is_residence(selected):return
+ var err=city.removal_error(selected)
+ if err!="":_say(err);return
+ _clear_sheet("residence_removal","Confirm "+("demolition" if city.buildings[selected].level==1 else "sale"))
+ info=_label(sheet_content,"",17,Color("f2d18a"));info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ house_confirm_remove=_button(sheet_content,"Confirm",_confirm_house_removal)
+ _button(sheet_content,"Cancel",func():_open_residence(selected))
+ _refresh()
+
+func _confirm_house_removal():
+ if sheet_kind!="residence_removal":return
+ var err=city.remove_residence(selected)
+ if err!="":_say(err);return
+ _close_sheet();_say("Residence removed. All residents safely rehoused.")
+
+func _refresh_residence():
+ if not city.is_residence(selected):return
+ var b=city.buildings[selected];var occupants=city.residents(selected);var beds=Model.SPECS[b.kind].beds
+ if sheet_kind=="residence_removal":
+  var err=city.removal_error(selected)
+  info.text="%s · Level %d\nRefund: %s coins\n%d residents will move to vacant housing. Employment is preserved.%s"%[b.kind,b.level,_format(city.residence_refund(selected)),occupants.size(),"\n"+err if err!="" else ""]
+  house_confirm_remove.disabled=err!=""
+  return
+ info.text="Level %d/8 · Occupants %d/%d\n+%d coins/sec per employed resident"%[b.level,occupants.size(),beds,b.level-1]
+ if b.remaining>0:info.text+="\nUnder construction: %ds"%ceili(b.remaining)
+ var rows:Array[String]=[]
+ for j in occupants:
+  var c=city.clones[j];var work:int=c.building
+  rows.append("%s — %s"%[c.job,city.buildings[work].kind if work>=0 and work<city.buildings.size() else "Unemployed"])
+ if occupants.size()<beds:rows.append("%d vacant bed%s"%[beds-occupants.size(),"s" if beds-occupants.size()!=1 else ""])
+ resident_list.text="\n".join(rows)
+ house_upgrade_button.text="Upgrade to Lv.%d · %s coins"%[b.level+1,_format(city.upgrade_price(selected))] if b.level<8 else "Maximum level reached"
+ house_upgrade_button.disabled=city.upgrade_error(selected)!=""
+ var refund=city.residence_refund(selected)
+ house_remove_button.text="Demolish · no refund" if b.level==1 else "Sell · "+_format(refund)+" coins"
+ var err=city.removal_error(selected)
+ house_remove_button.disabled=err!=""
+ if err!="":resident_list.text+="\n"+err
+
 func _open_workplace(i:int):
  if i<0:return
+ if city.is_residence(i):_open_residence(i);return
  selected=i;target_tile=NO_TILE;mode="Inspect"
  var b=city.buildings[i]
  _clear_sheet("workplace",b.kind)
@@ -371,6 +432,7 @@ func _refresh():
  ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
  if sheet_kind=="build":_refresh_build_cards()
  if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
+ if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
  if not is_instance_valid(info):return
  if sheet_kind=="expansion":info.text="%d → %d tiles | %s coins"%[city.capacity,city.capacity+10,_format(city.expansion_price())]
  elif sheet_kind=="workplace" and selected>=0:
@@ -419,6 +481,7 @@ func _draw():
  for i in range(city.buildings.size()):
   var b=city.buildings[i];var c=center(b.pos)+Vector2(0,-8)
   var label=b.kind if b.remaining<=0 else b.kind+" "+str(ceili(b.remaining))+"s"
+  if city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)

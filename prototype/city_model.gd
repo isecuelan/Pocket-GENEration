@@ -2,6 +2,7 @@ extends RefCounted
 class_name CityModel
 
 const SIZE = 8
+const BASIC_UPGRADE_COSTS=[3000,6000,12000,24000,48000,96000,192000] # provisional documented balance values
 const DIRS = [Vector2i(-1,0), Vector2i(0,-1), Vector2i(1,0), Vector2i(0,1)] # NW NE SE SW
 const ROAD_FILES = {5:"01_NW_SE",10:"02_NE_SW",9:"03_NW_SW",3:"04_NW_NE",6:"05_NE_SE",12:"06_SW_SE",13:"07_NW_SE_SW",7:"08_NW_NE_SE",11:"09_NW_NE_SW",14:"10_NE_SE_SW",15:"11_ALL"}
 const SPECS = {
@@ -37,8 +38,8 @@ func _init():
  _add("Town Hall",Vector2i(4,1),3,true)
  _add("Basic Residence",Vector2i(1,2),3,true)
  _add("Genesis Lab",Vector2i(1,4),2,true)
- clones.append({"job":"Mayor","building":0})
- clones.append({"job":"Secretary","building":0})
+ clones.append({"job":"Mayor","building":0,"home":1})
+ clones.append({"job":"Secretary","building":0,"home":1})
 
 static func pair_key(a:String,b:String)->String:
  var v = [a,b]
@@ -86,7 +87,78 @@ func housing()->int:
  return n
 
 func _add(kind:String,p:Vector2i,face:int,done:bool)->void:
- buildings.append({"kind":kind,"pos":p,"size":footprint(kind,face),"face":face,"remaining":0.0 if done else float(SPECS[kind].time)})
+ var b={"kind":kind,"pos":p,"size":footprint(kind,face),"face":face,"remaining":0.0 if done else float(SPECS[kind].time)}
+ if SPECS[kind].has("beds"):b.merge({"level":1,"upgrade_spent":0})
+ buildings.append(b)
+
+func is_residence(i:int)->bool:
+ return i>=0 and i<buildings.size() and SPECS[buildings[i].kind].has("beds")
+
+func residents(i:int)->Array[int]:
+ var result:Array[int]=[]
+ if not is_residence(i):return result
+ for j in range(clones.size()):
+  if clones[j].get("home",-1)==i:result.append(j)
+ return result
+
+func free_home(exclude:int=-1)->int:
+ for i in range(buildings.size()):
+  if i!=exclude and is_residence(i) and buildings[i].remaining<=0 and residents(i).size()<SPECS[buildings[i].kind].beds:return i
+ return -1
+
+func housing_bonus(c:Dictionary)->int:
+ var i:int=c.get("home",-1)
+ if not is_residence(i) or buildings[i].remaining>0:return 0
+ return int(buildings[i].level)-1
+
+func upgrade_price(i:int)->int:
+ if not is_residence(i) or buildings[i].level>=8:return 0
+ return BASIC_UPGRADE_COSTS[int(buildings[i].level)-1]
+
+func upgrade_error(i:int)->String:
+ if not is_residence(i):return "Select a residence."
+ if buildings[i].remaining>0:return "Construction in progress."
+ if buildings[i].level>=8:return "Maximum level reached."
+ if coins<upgrade_price(i):return "Not enough coins."
+ return ""
+
+func upgrade_residence(i:int)->String:
+ var err=upgrade_error(i)
+ if err!="":return err
+ var price=upgrade_price(i)
+ coins-=price
+ buildings[i].upgrade_spent+=price
+ buildings[i].level+=1
+ return ""
+
+func residence_refund(i:int)->int:
+ if not is_residence(i):return 0
+ return floori(buildings[i].upgrade_spent*0.5)
+
+func removal_error(i:int)->String:
+ if not is_residence(i):return "Select a residence."
+ if buildings[i].remaining>0:return "Construction in progress."
+ if housing()-int(SPECS[buildings[i].kind].beds)<clones.size():return "Build enough spare housing for all residents first."
+ return ""
+
+func remove_residence(i:int)->String:
+ var err=removal_error(i)
+ if err!="":return err
+ # Validate a complete relocation plan before mutating balances or references.
+ var places:Array[int]=[]
+ for j in range(buildings.size()):
+  if j==i or not is_residence(j) or buildings[j].remaining>0:continue
+  for unused in range(int(SPECS[buildings[j].kind].beds)-residents(j).size()):places.append(j)
+ var moving=residents(i)
+ if places.size()<moving.size():return "Not enough vacant beds."
+ for j in range(moving.size()):clones[moving[j]].home=places[j]
+ coins+=residence_refund(i)
+ buildings.remove_at(i)
+ for c in clones:
+  if c.get("home",-1)>i:c.home-=1
+  if c.building>i:c.building-=1
+ return ""
+
 
 func build_unlock_error(kind:String)->String:
  if not SPECS.has(kind) or kind in ["Town Hall","Genesis Lab"]: return "Not buildable in prototype."
@@ -186,6 +258,8 @@ func income()->float:
    max_slots+=slots[job][0]
    staffed+=n
    rate+=n*slots[job][1]
+   for c in clones:
+    if c.building==i and c.job==job:rate+=housing_bonus(c)
   sum+=rate*(1.5 if max_slots>0 and staffed==max_slots else 1.0)
  return sum
 
@@ -208,12 +282,13 @@ func splice(a:String,b:String)->String:
 
 func produce(job:String)->String:
  if ready_count<=0:return "Wait for a ready blank clone."
- if clones.size()>=housing():return "Build another residence first."
+ var home=free_home()
+ if clones.size()>=housing() or home<0:return "Build another residence first."
  ready_count-=1
  if remaining<=0: remaining=clone_seconds()
  var is_new=not known.has(job)
  known[job]=true
- clones.append({"job":job,"building":-1})
+ clones.append({"job":job,"building":-1,"home":home})
  return ("Discovered " if is_new else "Produced ")+job+"!"
 
 func reproduce(job:String)->String:
