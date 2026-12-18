@@ -1551,7 +1551,7 @@ func _open_lab_splice(slot:int):
  _label(genes,"+",20,Color("83e1eb"))
  var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;genes.add_child(right)
  _label(right,"Gene B",13,Color("b0cec0"));gene_b=_create_lab_picker(right,1)
- _label(lab_splice_view,"Bright: compatible  •  Dim: unavailable",13,Color("b0cec0"))
+ _label(lab_splice_view,"Bright: formula available  •  Dim: none yet",13,Color("b0cec0"))
  lab_preview=_label(lab_splice_view,"",18);lab_preview.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;lab_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  lab_preview.custom_minimum_size.y=48
  lab_action=_button(lab_splice_view,"Splice • 1 ready clone",_splice)
@@ -1615,15 +1615,17 @@ func _render_lab_picker(index:int):
  _update_lab_hints()
 
 func _update_lab_hints():
+ # Both selectors always use the same discovered-gene availability. The
+ # selected pair is validated separately by splice_preview and splice.
  for index in range(lab_pickers.size()):
-  var picker=lab_pickers[index];var partner=_lab_selected_gene(1-index)
+  var picker=lab_pickers[index]
   var bright:Array=[]
   var dark:Array=[]
   for item in picker.buttons:
-   var available=city.splice_category_available(item,partner) if picker.category=="" else city.splice_available(item,partner)
+   var available=city.splice_category_available(item) if picker.category=="" else city.splice_available(item)
    var button:Button=picker.buttons[item]
    button.modulate=Color("bde5a2") if available else Color("788681")
-   button.accessibility_name=item+(" — compatible splice available" if available else " — no compatible splice")
+   button.accessibility_name=item+(" — at least one formula available" if available else " — no available formula")
    if available:bright.append(item)
    else:dark.append(item)
   # Keep the same button nodes and reorder only when necessary, so routine
