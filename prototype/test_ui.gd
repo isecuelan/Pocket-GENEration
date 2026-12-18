@@ -31,7 +31,7 @@ func run():
  await process_frame
  check(ProjectSettings.get_setting("display/window/size/viewport_width")==540 and ProjectSettings.get_setting("display/window/size/viewport_height")==960,"9:16 viewport")
  check(not ui.sheet.visible,"construction menu initially hidden")
- check(ui.shards_label.text=="Shards  0" and ui.professions_label.text=="Professions  2/60" and ui.coins_label.text.begins_with("Coins  50,"),"first header row order and values")
+ check(ui.shards_label.text=="Shards  0" and ui.professions_label.text=="Professions  2/61" and ui.coins_label.text.begins_with("Coins  50,"),"first header row order and values")
  check(ui.happiness_label.text=="Happiness  0/12" and ui.tiles_button.text=="Tiles  9/30","second header row values")
  check(ui.shop_button.icon!=null and ui.daily_button.icon!=null and ui.gallery_button.icon!=null and ui.build_button.icon!=null,"four upper-left icons")
  var shortcuts=[ui.shop_button,ui.daily_button,ui.gallery_button,ui.build_button]
@@ -78,7 +78,7 @@ func run():
  check(ui.sheet.visible and ui.mode=="Inspect","unaffordable selection rejected even via direct signal")
  ui.city.coins=saved_coins;ui._refresh_build_cards()
  ui.category_buttons["Workplaces"].pressed.emit()
- check(ui.build_grid.get_child_count()==31 and ui.build_cards["Workshop"].disabled and ui.build_cards["Workshop"].text.is_empty() and ui.build_cards["Workshop"].icon!=null,"locked workplaces are disabled silhouettes")
+ check(ui.build_grid.get_child_count()==33 and ui.build_cards["Workshop"].disabled and ui.build_cards["Workshop"].text.is_empty() and ui.build_cards["Workshop"].icon!=null,"locked workplaces are disabled silhouettes")
  ui.build_cards["Workshop"].pressed.emit()
  check(ui.sheet.visible and ui.mode=="Inspect","locked selection rejected")
  ui.category_buttons["Decorations"].pressed.emit()
@@ -204,7 +204,7 @@ func run():
   paragraph.break_flags=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
   paragraph.add_string(job,ThemeDB.fallback_font,10)
   labels_fit=labels_fit and paragraph.get_size().y<=ui.SHUTTLE_SEAT_SIZE-4
- check(labels_fit,"all 60 profession labels fit the square text area with wrapping")
+ check(labels_fit,"all 61 profession labels fit the square text area with wrapping")
  check(ui.shuttle_tray.size.x<=82.01 and ui.shuttle_tray.size.y<=382.01 and ui.shuttle_tray.get_global_rect().end.y<=556.01,"compact shuttle ends in upper-middle map")
  check(not ui.zoom_controls.get_global_rect().intersects(ui.shuttle_tray.get_global_rect()),"zoom controls do not overlap open shuttle")
  check(ui.shuttle_tray.position.is_equal_approx(ui.SHUTTLE_REST) and ui.shuttle_tray.get_global_rect().end.x<=540 and ui.shuttle_tray.get_global_rect().end.y<=907 and ui.sheet.get_global_rect().end.x<=ui.shuttle_tray.position.x,"vertical shuttle tray fits beside house without overlay")
@@ -420,6 +420,8 @@ func run():
  check(ui.lab_pickers[1].rows.get_child(0).text=="Mayor" and ui.lab_pickers[1].rows.get_child(1).text=="Secretary","clearing partner leaves global ordering unchanged")
  check(ui.lab_pickers[0].category=="" and ui.lab_pickers[0].selected=="" and ui.lab_pickers[1].buttons["Mayor"].modulate==Color("bde5a2"),"back clears selection without changing other picker availability")
  ui.lab_pickers[0].buttons["Administration"].pressed.emit();ui.lab_pickers[0].buttons["Mayor"].pressed.emit();ui.lab_pickers[1].buttons["Secretary"].pressed.emit()
+ check(ui.lab_action.disabled and ui.lab_notice.text.contains("Academy"),"known recipe locked before Academy")
+ ui.city.reproduction_unlocked=true;ui._refresh_lab()
  check(ui.lab_preview.text=="Merchant" and ui.lab_preview_status.text=="Discovered" and ui.lab_preview_status.visible,"known recipe shown on two lines after both genes selected")
  await process_frame;await process_frame
  check(ui.lab_preview.get_theme_font_size("font_size")>ui.lab_preview_status.get_theme_font_size("font_size") and ui.lab_preview_status.get_global_rect().position.y>=ui.lab_preview.get_global_rect().end.y and absf(ui.lab_preview.get_global_rect().get_center().x-ui.lab_preview_status.get_global_rect().get_center().x)<1.1,"large centered profession name above smaller centered status")
@@ -446,7 +448,7 @@ func run():
  ui.city=preload("res://city_model.gd").new()
  ui.gallery_button.pressed.emit()
  await process_frame
- check(ui.sheet_kind=="gallery" and ui.gallery_tabs.size()==3 and ui.gallery_cards.size()==60 and ui.gallery_progress.text=="Professions  2/60","gallery opens profession grid with all 60 records")
+ check(ui.sheet_kind=="gallery" and ui.gallery_tabs.size()==3 and ui.gallery_cards.size()==61 and ui.gallery_progress.text=="Professions  2/61","gallery opens profession grid with all 61 records")
  check(ui.gallery_cards["PG003"].text.begins_with("???") and not ui.gallery_cards["PG003"].text.contains("Builder"),"unknown profession name concealed")
  check(ui.sheet.get_global_rect().end.y<=907 and ui.gallery_grid.get_global_rect().end.x<=540,"gallery fits portrait viewport")
  ui.gallery_cards["PG003"].pressed.emit()
@@ -612,7 +614,7 @@ func run():
  check(ui.tenant_cards.size()==10 and ui.sheet.size.x==400 and ui.sheet.position.y+ui.sheet.size.y<960,"10-bed residence adapts popup without exceeding portrait")
  ui._close_sheet();ui.city=preload("res://city_model.gd").new()
  ui._open_build(Vector2i(0,0),"Workplaces")
- check(ui.build_cards.size()==31 and ui.build_cards.has("Energy Control Center") and not ui.build_cards.has("Town Hall") and ui.build_cards.has("Civil Registry") and ui.build_cards["Spaceport"].disabled,"all 29 buildable roster workplaces and separate Registry shown")
+ check(ui.build_cards.size()==33 and ui.build_cards.has("Energy Control Center") and ui.build_cards.has("Memorial Park") and ui.build_cards.has("Gene Therapy Center") and not ui.build_cards.has("Town Hall") and ui.build_cards.has("Civil Registry") and ui.build_cards["Spaceport"].disabled,"all 29 buildable roster workplaces and separate Registry shown")
  ui.city.known["Astronaut"]=true;ui._refresh_build_cards()
  check(ui.build_cards["Spaceport"].disabled and ui.build_cards["Spaceport"].text=="" and ui.build_cards["Spaceport"].tooltip_text.contains("Population"),"future workplace still silhouette until population met")
  for person in range(148):ui.city.clones.append({"job":"Mayor","home":-1,"building":-1})
@@ -880,7 +882,9 @@ func run():
   ui._lab_picker_category(n,"Administration")
   check(ui.lab_pickers[n].buttons.values().all(func(b):return b.modulate==Color("788681") and not b.disabled),"fully discovered profession boxes all dim and enabled")
  ui._lab_picker_choose(0,"Mayor");ui._lab_picker_choose(1,"Secretary")
- check(not ui.lab_action.disabled and ui.lab_preview.text.contains("Merchant"),"dim known recipe remains reproducible")
+ check(ui.lab_action.disabled and ui.lab_notice.text.contains("Academy"),"dim known recipe gated before Academy")
+ ui.city.reproduction_unlocked=true;ui._refresh_lab()
+ check(not ui.lab_action.disabled and ui.lab_preview.text.contains("Merchant"),"dim known recipe remains reproducible after Academy")
  ui.lab_action.pressed.emit()
  check(ui.city.pending_splices.size()==1 and ui.sheet_kind=="lab","reproduction starts from dim selections")
  # Exercise real Window stretch transforms rather than only the 540×960 fixture.
@@ -1019,6 +1023,43 @@ func run():
    if correct and is_instance_valid(ui.premium_back_button):ui.premium_back_button.pressed.emit()
  root.size=Vector2i(540,960)
  await process_frame;await process_frame
+ ui._close_sheet();ui.city=load("res://city_model.gd").new()
+ ui.city._add("Basic Residence",Vector2i(0,2),3,true)
+ ui.city._add("Basic Residence",Vector2i(7,2),3,true)
+ ui.city._add(ui.city.RECYCLE_BUILDING,Vector2i(6,2),3,true)
+ ui.city._add(ui.city.THERAPY_BUILDING,Vector2i(6,4),3,true)
+ ui.city.clones.append({"job":"Secretary","building":-1,"home":3,"name":"Nia Spare"})
+ ui.city.clones.append({"job":"Secretary","building":-1,"home":3,"name":"Mia Spare"})
+ ui.city.known["Merchant"]=true
+ ui.city.clones.append({"job":"Merchant","building":-1,"home":4,"name":"Mer Original"})
+ ui._open_workplace(5);await process_frame
+ check(ui.workplace_action_button.visible and ui.workplace_action_button.text=="Retire clone","recycling center exposes action")
+ ui.workplace_action_button.pressed.emit();await process_frame
+ check(ui.sheet_kind=="service_picker" and centered(ui.sheet) and not ui.service_candidate_buttons[2].disabled and ui.service_candidate_buttons[4].disabled,"duplicate picker protects last clone and centers")
+ ui.service_candidate_buttons[2].pressed.emit();await process_frame
+ check(ui.sheet_kind=="service_confirm" and centered(ui.sheet) and not ui.service_confirm_button.disabled and ui.sheet_content.get_child(0).text.contains("Permanent retirement"),"explicit recycle confirmation")
+ var stale_recycle_confirm=ui.service_confirm_button
+ ui.sheet_content.get_child(ui.sheet_content.get_child_count()-1).pressed.emit()
+ check(ui.sheet_kind=="service_picker" and ui.city.clone_service_index("recycle")==-1,"cancel recycling leaves clone intact")
+ ui.service_candidate_buttons[2].pressed.emit()
+ stale_recycle_confirm.pressed.emit()
+ check(ui.city.clone_service_index("recycle")==-1,"stale confirmation cannot start treatment")
+ ui.service_confirm_button.pressed.emit()
+ check(ui.city.clone_service_index("recycle")==2 and ui.workplace_action_button.disabled and ui.workplace_timer.text=="00:01:00","recycling timer and busy facility")
+ ui._open_residence(3);ui._open_tenant_detail(2)
+ check(ui.detail_status.text=="In treatment" and ui.detail_find_button.disabled,"processing resident cannot find work")
+ ui._close_sheet();ui._open_workplace(6);ui.workplace_action_button.pressed.emit()
+ ui.service_candidate_buttons[3].pressed.emit();await process_frame
+ check(ui.sheet_kind=="service_target" and ui.service_target_buttons.has("Merchant") and ui.service_target_buttons["Merchant"].text.contains("Mayor + Secretary") and not ui.service_target_buttons.has("Builder"),"therapy lists only discovered eligible formulas")
+ ui.service_target_buttons["Merchant"].pressed.emit();await process_frame
+ check(ui.sheet_kind=="service_confirm" and centered(ui.sheet) and ui.sheet_content.get_child(0).text.contains("1,000 coins"),"therapy explicit price confirmation centered")
+ ui.service_confirm_button.pressed.emit()
+ check(ui.city.clone_service_index("therapy")==3 and ui.workplace_timer.text=="00:02:00","therapy timer and pending target")
+ ui._open_residence(3);ui.speed=1
+ ui._process(60)
+ check(ui.city.clones.size()==4 and not ui.sheet.visible and ui.city.residents(3).size()==1,"recycling completion releases bed and invalidates stale UI")
+ ui._process(60)
+ check(ui.city.clones[2].job=="Merchant" and ui.city.clones[2].building==-1 and ui.city.clones[2].home==3,"therapy completion updates profession without auto-employment")
  ui.set_process(true)
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)

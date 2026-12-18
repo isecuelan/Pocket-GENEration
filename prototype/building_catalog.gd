@@ -1,7 +1,7 @@
 extends RefCounted
 ## Central trial configuration: 30 approved workplaces, housing and terrain-independent structures.
 const WORK_SECONDS={"Town Hall":300,"Construction Office":180,"Farm":900,"General Store":480,"Workshop":600,"Bakery":720,
- "Restaurant":600,"Medical Clinic":480,"School":900,"Marketplace":720,"Beauty Salon":300,"Post Office":600,
+ "Restaurant":600,"Medical Clinic":480,"Academy":900,"Marketplace":720,"Beauty Salon":300,"Post Office":600,
  "Police Station":900,"Fire Station":900,"Bank":900,"Textile Factory":1800,"Power Station":3600,"Shopping Mall":1200,
  "Hospital":1800,"University":1800,"Engineering Center":2700,"Media Center":900,"Game Development Studio":1800,"Sports Complex":1200,
  "Robotics Factory":3600,"AI Research Center":5400,"Observatory":7200,"Bioengineering Institute":5400,"Aerospace Center":7200,"Spaceport":10800}
@@ -14,7 +14,7 @@ const SPECS = {
  "Bakery":{"size":Vector2i(1,1),"base":"brick","cost":20000,"time":180,"job":"Baker","pop":8,"slots":{"Baker":[2,5],"Cashier":[1,4]},"stage":1,"id":"W06","issues":["Oven","fuse"]},
  "Restaurant":{"size":Vector2i(2,1),"base":"brick","cost":30000,"time":300,"job":"Chef","pop":10,"slots":{"Chef":[2,8],"Waiter":[2,5],"Cashier":[1,5],"Janitor":[1,4]},"stage":2,"id":"W07","issues":["Plumbing","oven malfunction"]},
  "Medical Clinic":{"size":Vector2i(2,1),"base":"concrete","cost":40000,"time":360,"job":"Nurse","pop":12,"slots":{"Doctor":[1,12],"Nurse":[2,8],"Receptionist":[1,5]},"stage":2,"id":"W08","issues":["Medical equipment","fuse"]},
- "School":{"size":Vector2i(2,2),"base":"grass","cost":50000,"time":480,"job":"Teacher","pop":14,"slots":{"Teacher":[2,8],"Librarian":[1,6],"Janitor":[1,4],"Security Guard":[1,5]},"stage":2,"id":"W09","issues":["Plumbing","fuse"]},
+ "Academy":{"size":Vector2i(2,2),"base":"grass","cost":50000,"time":480,"job":"Teacher","pop":14,"slots":{"Teacher":[2,8],"Librarian":[1,6],"Janitor":[1,4],"Security Guard":[1,5],"Caretaker":[1,5]},"stage":2,"id":"W09","issues":["Plumbing","fuse"]},
  "Marketplace":{"size":Vector2i(2,2),"base":"brick","cost":65000,"time":600,"job":"Vendor","pop":16,"slots":{"Vendor":[3,6],"Merchant":[1,7],"Stock Clerk":[1,5],"Janitor":[1,4]},"stage":2,"id":"W10","issues":["Plumbing","electrical"]},
  "Beauty Salon":{"size":Vector2i(1,1),"base":"brick","cost":80000,"time":720,"job":"Barber","pop":18,"slots":{"Barber":[1,7],"Hairstylist":[2,8],"Receptionist":[1,5]},"stage":2,"id":"W11","issues":["Plumbing","equipment"]},
  "Post Office":{"size":Vector2i(1,1),"base":"concrete","cost":100000,"time":900,"job":"Mail Carrier","pop":20,"slots":{"Mail Carrier":[2,7],"Courier":[1,8],"Secretary":[1,5]},"stage":2,"id":"W12","issues":["Equipment","electrical"]},
@@ -38,6 +38,8 @@ const SPECS = {
  "Spaceport":{"size":Vector2i(3,3),"base":"concrete","cost":20000000,"time":86400,"job":"Astronaut","pop":150,"slots":{"Astronaut":[3,50],"Pilot":[2,38],"Aerospace Engineer":[2,48],"Security Guard":[1,20],"Technician":[1,28],"Scientist":[1,35]},"stage":5,"id":"W30","issues":["Launch systems","power cell"]},
  "Energy Control Center":{"size":Vector2i(2,1),"base":"concrete","cost":250000,"time":1800,"job":"Electrician","pop":30,"slots":{},"utility":true},
  "Civil Registry":{"size":Vector2i(1,1),"base":"concrete","cost":30000,"time":300,"job":"Secretary","pop":12,"slots":{},"utility":true},
+ "Memorial Park":{"size":Vector2i(1,1),"base":"grass","cost":25000,"time":60,"job":"Caretaker","pop":15,"slots":{},"utility":true},
+ "Gene Therapy Center":{"size":Vector2i(2,1),"base":"concrete","cost":250000,"time":600,"job":"Geneticist","pop":40,"slots":{},"utility":true},
  "Genesis Lab":{"size":Vector2i(2,2),"base":"concrete","cost":0,"time":0,"job":"","pop":2,"slots":{}},
  "Basic Residence":{"size":Vector2i(1,1),"base":"grass","cost":5000,"time":30,"job":"","pop":2,"beds":2,"slots":{}},
  "Family Residence":{"size":Vector2i(2,1),"base":"grass","cost":12000,"time":60,"job":"","pop":10,"beds":4,"slots":{},"upgrade_mult":2},

@@ -8,6 +8,12 @@ const MAX_SAVED_STRUCTURES=4096
 const SHUTTLE_CAPACITY=6
 const LAB_HOME=-2
 const ENERGY_BUILDING="Energy Control Center"
+const RECYCLE_BUILDING="Memorial Park"
+const REPRODUCTION_BUILDING="Academy"
+const THERAPY_BUILDING="Gene Therapy Center"
+const CLONE_SERVICE_BUILDINGS={"recycle":RECYCLE_BUILDING,"therapy":THERAPY_BUILDING}
+const CLONE_SERVICE_SECONDS={"recycle":60.0,"therapy":120.0}
+const THERAPY_COST=1000
 const ENERGY_COOLDOWN=3600.0
 const SHARD_SKIP_SECONDS=1800.0
 const SHARD_EXPANSION_COST=10
@@ -85,6 +91,7 @@ var profession_categories:Dictionary={}
 var name_rng=RandomNumberGenerator.new()
 var name_edit_unlocked=false
 var duplicate_unlocked:bool=false
+var reproduction_unlocked:bool=false
 var energize_cooldown:float=0.0
 var maintenance_wait:float=INCIDENT_FIRST
 var maintenance_revision:int=0 # transient UI checkpoint signal
@@ -97,6 +104,7 @@ var phenomenon_revision:int=0
 var phenomenon_started:int=0
 var latest_phenomenon_event:Dictionary={}
 
+var clone_service_revision:int=0 # transient completion signal for UI index invalidation
 var ready_count:int = 0
 var remaining:float = 30.0
 var roads_unlocked:bool = false
@@ -214,6 +222,7 @@ func _add(kind:String,p:Vector2i,face:int,done:bool)->void:
  if SPECS[kind].has("beds"):b.merge({"level":1,"upgrade_spent":0})
  buildings.append(b)
  if done and kind==DUPLICATE_UNLOCK_BUILDING:duplicate_unlocked=true
+ if done and kind==REPRODUCTION_BUILDING:reproduction_unlocked=true
  if done and kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
 
 func is_residence(i:int)->bool:
@@ -279,8 +288,70 @@ func shuttle_occupant(seat:int)->int:
   if clones[j].get("shuttle_seat",-1)==seat:return j
  return -1
 
+func clone_in_service(j:int)->bool:
+ return j>=0 and j<clones.size() and clones[j].has("service")
+
+func clone_service_index(kind:String)->int:
+ for j in range(clones.size()):
+  if clones[j].get("service",{}).get("kind","")==kind:return j
+ return -1
+
+func available_profession_clones(job:String)->int:
+ # Pending departures cannot protect another departure, even across facilities.
+ var count=0
+ for c in clones:
+  if c.job==job and not c.has("service"):count+=1
+ return count
+
+func clone_service_error(j:int,kind:String,target:String="")->String:
+ if not CLONE_SERVICE_BUILDINGS.has(kind):return "Unknown clone service."
+ if not completed_building(CLONE_SERVICE_BUILDINGS[kind]):return "Complete "+CLONE_SERVICE_BUILDINGS[kind]+" first."
+ if clone_service_index(kind)>=0:return "Facility is busy."
+ if j<0 or j>=clones.size():return "Select a clone."
+ var c=clones[j]
+ if clone_in_service(j):return "Clone is already in treatment."
+ if c.building>=0:return "Resign from work first."
+ if c.home==LAB_HOME:return "Assign a residence from Genesis Lab first."
+ if available_profession_clones(c.job)<=1:return "Keep at least one clone of every discovered profession."
+ if kind=="therapy" and target!="":
+  if target==c.job or not known.has(target) or not profession_formulas.has(target):return "Select a different discovered profession."
+  var formula=profession_formulas[target]
+  if not known.has(formula.a) or not known.has(formula.b):return "Discover both formula ingredients first."
+  if coins<THERAPY_COST:return "Not enough coins."
+ return ""
+
+func start_clone_service(j:int,kind:String,target:String="")->String:
+ if kind=="therapy" and target=="":return "Select a discovered profession."
+ if kind=="recycle" and target!="":return "Retirement has no target profession."
+ var err=clone_service_error(j,kind,target)
+ if err!="":return err
+ if kind=="therapy":coins-=THERAPY_COST
+ clones[j].service={"kind":kind,"target":target,"remaining":CLONE_SERVICE_SECONDS[kind]}
+ return ""
+
+func _clone_service_boundary(step:float)->float:
+ for c in clones:
+  if c.has("service"):step=minf(step,c.service.remaining)
+ return step
+
+func _advance_clone_services(step:float):
+ # Descending removals preserve other clone indices until this boundary finishes.
+ for j in range(clones.size()-1,-1,-1):
+  var c=clones[j]
+  if not c.has("service"):continue
+  c.service.remaining=maxf(0.0,c.service.remaining-step)
+  if c.service.remaining>0:continue
+  # Defensive protection against invalid external state.
+  if available_profession_clones(c.job)<1:
+   c.erase("service");clone_service_revision+=1;continue
+  if c.service.kind=="recycle":clones.remove_at(j)
+  else:
+   c.job=c.service.target;c.erase("service")
+  clone_service_revision+=1
+
 func transfer_error(j:int,destination:int)->String:
  if j<0 or j>=clones.size():return "Select a tenant."
+ if clone_in_service(j):return "Clone is undergoing treatment."
  var home:int=clones[j].get("home",-1)
  if home==destination:return "Already at this destination."
  if destination==-1:
@@ -396,6 +467,7 @@ func remove_decoration(i:int)->String:
 func build_unlock_error(kind:String)->String:
  if not SPECS.has(kind) or kind in ["Town Hall","Genesis Lab"]: return "Not buildable in prototype."
  var spec=SPECS[kind]
+ if kind==RECYCLE_BUILDING and not reproduction_unlocked:return "Complete Academy first."
  if spec.job!="" and not known.has(spec.job): return "Discover "+spec.job+" first."
  if clones.size()<spec.pop: return "Population required: "+str(spec.pop)
  if not spec.has("beds") and not is_decoration_kind(kind) and (not duplicate_unlocked or spec.get("utility",false)):
@@ -467,6 +539,7 @@ func assigned_workers(i:int,job:String)->Array[int]:
 func assignment_error(i:int,j:int,job:String)->String:
  if i<0 or i>=buildings.size():return "Select a workplace."
  if j<0 or j>=clones.size():return "Select a clone."
+ if clone_in_service(j):return "Clone is undergoing treatment."
  var b=buildings[i];var c=clones[j];var slots=SPECS[b.kind].slots
  if workplace_issue_error(i)!="":return workplace_issue_error(i)
  if b.remaining>0:return "Construction is in progress."
@@ -484,6 +557,7 @@ func assign_worker(i:int,j:int,job:String)->String:
 
 func employment_error(j:int,i:int)->String:
  if j<0 or j>=clones.size():return "Select a clone."
+ if clone_in_service(j):return "Clone is undergoing treatment."
  if i<0 or i>=buildings.size():return "Select a workplace."
  var c=clones[j];var b=buildings[i];var slots=SPECS[b.kind].slots
  if workplace_issue_error(i)!="":return workplace_issue_error(i)
@@ -596,6 +670,8 @@ func workplace_sale_error(i:int)->String:
  var b=buildings[i]
  if b.kind in ["Town Hall","Genesis Lab"] or (SPECS[b.kind].slots.is_empty() and not SPECS[b.kind].get("utility",false)):return "Starting building cannot be sold."
  if b.remaining>0:return "Construction is in progress."
+ for kind in CLONE_SERVICE_BUILDINGS:
+  if b.kind==CLONE_SERVICE_BUILDINGS[kind] and clone_service_index(kind)>=0:return "Finish the active clone treatment first."
  for c in clones:
   if c.building==i:return "All workers must resign before sale."
  return ""
@@ -929,7 +1005,7 @@ func advance_offline(elapsed:float)->float:
   var step=left
   for b in buildings:
    if b.remaining>0:step=minf(step,b.remaining/_construction_speed())
-  step=_phenomenon_boundary(_splice_boundary(_repair_boundary(step)),false)
+  step=_phenomenon_boundary(_clone_service_boundary(_splice_boundary(_repair_boundary(step))),false)
   earned+=_earn_for(step,OFFLINE_RATE)
   _advance_simulation_timers(step)
   _advance_phenomenon(step,false)
@@ -947,6 +1023,7 @@ func _complete_construction(b:Dictionary):
  if b.kind=="Construction Office":roads_unlocked=true
  if b.kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
  if b.kind==DUPLICATE_UNLOCK_BUILDING:duplicate_unlocked=true
+ if b.kind==REPRODUCTION_BUILDING:reproduction_unlocked=true
 
 func _advance_blanks(step:float):
  while lab_occupied()<3 and step>=remaining:
@@ -1150,12 +1227,12 @@ func splice_available(job:String,partner:String="")->bool:
   if recipes.has(pair_key(job,other)):return true
  return false
 
-# Discovery hints are separate from recipe validity: known results remain reproducible.
+# Discovery hints are separate from recipe validity and reproduction unlock.
 func splice_discovery_available(job:String)->bool:
  if not known.has(job):return false
  for partner in known:
   var result:String=recipes.get(pair_key(job,partner),"")
-  if result!="" and not known.has(result):return true
+  if result!="" and not known.has(result) and reproduction_error(result)=="":return true
  return false
 
 func splice_category_discovery_available(category:String)->bool:
@@ -1225,18 +1302,28 @@ func genesis_lab_index()->int:
  return -1
 
 
+func reproduction_error(job:String)->String:
+ if job=="Caretaker" and not known.has(job) and not reproduction_unlocked:return "Complete Academy to unlock this discovery."
+ if reproduction_unlocked:return ""
+ if known.has(job):return "Complete Academy to unlock profession reproduction."
+ for task in pending_splices:
+  if task.job==job:return "This profession is already being discovered."
+ return ""
+
 func splice_preview(a:String,b:String)->Dictionary:
  # Unknown results are deliberately not exposed to the display.
  if not known.has(a) or not known.has(b):return {"status":"locked","job":"","error":"Discover both genes first."}
  var job:String=recipes.get(pair_key(a,b),"")
  if job=="":return {"status":"invalid","job":"","error":"No compatible gene combination."}
- return {"status":"known" if known.has(job) else "new","job":job if known.has(job) else "","error":blank_error(),"seconds":splice_seconds(job)}
+ return {"status":"known" if known.has(job) else "new","job":job if known.has(job) else "","error":reproduction_error(job) if reproduction_error(job)!="" else blank_error(),"seconds":splice_seconds(job)}
 
 func splice(a:String,b:String,slot:int=-1)->String:
  if not known.has(a) or not known.has(b):return "Discover both genes first."
  var job:String=recipes.get(pair_key(a,b),"")
  if job=="":return "No compatible gene combination."
- var error=blank_error()
+ var error=reproduction_error(job)
+ if error!="":return error
+ error=blank_error()
  if error!="":return error
  if slot<0:
   for n in range(3):
@@ -1279,6 +1366,7 @@ func _advance_simulation_timers(step:float):
  if not phenomenon_is("genetic_instability"):_advance_blanks(step*_gene_speed())
  _advance_splices(step*_gene_speed())
  _advance_repairs(step)
+ _advance_clone_services(step)
 
 func advance(delta:float)->void:
  # Tiny slices preserve online boundaries. Phenomena split at their exact expiry.
@@ -1286,7 +1374,7 @@ func advance(delta:float)->void:
  while delta>0.00001:
   if maintenance_wait<=0:_roll_incident()
   _roll_phenomenon()
-  var step:float=_phenomenon_boundary(_splice_boundary(_repair_boundary(minf(minf(delta,0.25),maintenance_wait))),true)
+  var step:float=_phenomenon_boundary(_clone_service_boundary(_splice_boundary(_repair_boundary(minf(minf(delta,0.25),maintenance_wait)))),true)
   for b in buildings:
    if b.remaining>0:step=minf(step,b.remaining/_construction_speed())
   _earn_for(step,1.0)

@@ -4,7 +4,7 @@ const Model=preload("res://city_model.gd")
 const VERSION=1
 const MAGIC="PGSAVE01"
 const MAX_BYTES=16*1024*1024
-const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","pending_splices","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait","gene_shards","premium_pack_count","daily_claim_count","daily_last_day","achievement_claims","energize_cooldown","phenomenon_tier","phenomenon_wait","active_phenomenon"]
+const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","pending_splices","roads_unlocked","expansion_count","duplicate_unlocked","reproduction_unlocked","maintenance_wait","gene_shards","premium_pack_count","daily_claim_count","daily_last_day","achievement_claims","energize_cooldown","phenomenon_tier","phenomenon_wait","active_phenomenon"]
 var directory:String
 var generation:int=0
 var current_slot:int=-1
@@ -43,6 +43,18 @@ static func restore(state:Variant)->Model:
   state=state.duplicate(true);state["duplicate_unlocked"]=false
  if not state.has("maintenance_wait"):
   state=state.duplicate(true);state["maintenance_wait"]=Model.INCIDENT_FIRST
+ # Rename legacy education/recycling structures without changing footprint or workers.
+ state=state.duplicate(true)
+ if state.get("buildings") is Array:
+  for b in state.buildings:
+   if not b is Dictionary:continue
+   if b.get("kind")=="School":b.kind=Model.REPRODUCTION_BUILDING
+   if b.get("kind")=="Clone Recycling Center":b.kind=Model.RECYCLE_BUILDING
+ if not state.has("reproduction_unlocked"):
+  state.reproduction_unlocked=false
+  if state.get("buildings") is Array:
+   for b in state.buildings:
+    if b is Dictionary and b.get("kind")==Model.REPRODUCTION_BUILDING and _number(b.get("remaining"),0,0):state.reproduction_unlocked=true
  # Optional additions to existing schema 1. New fields migrate without affecting balances.
  var reward_defaults={"gene_shards":0,"daily_claim_count":0,"daily_last_day":-1,"achievement_claims":{},"energize_cooldown":0.0,"pending_splices":[],"premium_pack_count":0,"phenomenon_tier":0,"phenomenon_wait":0.0,"active_phenomenon":{}}
  for key in reward_defaults:
@@ -66,7 +78,7 @@ static func restore(state:Variant)->Model:
  var lab_total:int=state.ready_count+state.pending_splices.size()
  if lab_total>3:return null
  var capsule_slots={}
- if not state.roads_unlocked is bool or not state.duplicate_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
+ if not state.roads_unlocked is bool or not state.duplicate_unlocked is bool or not state.reproduction_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
  for k in ["roads","terrain","known","creature_discovered","creature_inventory","card_claims","active_survey","exchange_history","exchange_transactions"]:
   if not state[k] is Dictionary:return null
  if not state.buildings is Array or not state.clones is Array or state.buildings.size()>Model.MAX_SAVED_STRUCTURES or state.clones.size()>Model.MAX_SAVED_STRUCTURES*4+6:return null
@@ -92,6 +104,7 @@ static func restore(state:Variant)->Model:
   if not Model.is_decoration_kind(b.kind):
    if not city.has_road_access(b,state.roads):return null
    if not spec.has("beds") and kinds.has(b.kind) and (not state.duplicate_unlocked or b.kind in ["Town Hall","Genesis Lab"] or spec.get("utility",false)):return null
+  if b.kind==Model.REPRODUCTION_BUILDING and b.remaining==0 and not state.reproduction_unlocked:return null
   kinds[b.kind]=true
   if spec.has("beds"):
    if not _integer(b.get("level"),1,8) or not _integer(b.get("upgrade_spent")):return null
@@ -140,6 +153,30 @@ static func restore(state:Variant)->Model:
    var key=str(c.building)+":"+c.job
    slots[key]=int(slots.get(key,0))+1
    if slots[key]>req[c.job][0]:return null
+ # Optional per-clone treatment state; old saves have no service records.
+ var services={};var surviving={}
+ for c in state.clones:
+  if not c.has("service"):
+   surviving[c.job]=int(surviving.get(c.job,0))+1;continue
+  var treatment=c.service
+  if not treatment is Dictionary or c.building!=-1 or c.home==Model.LAB_HOME:return null
+  var kind=treatment.get("kind","")
+  if not kind is String or not Model.CLONE_SERVICE_BUILDINGS.has(kind) or services.has(kind):return null
+  services[kind]=true
+  if not _number(treatment.get("remaining"),0,Model.CLONE_SERVICE_SECONDS[kind]) or treatment.remaining<=0:return null
+  var target=treatment.get("target")
+  if not target is String:return null
+  if kind=="recycle" and target!="":return null
+  if kind=="therapy":
+   if target==c.job or not state.known.has(target) or not city.profession_formulas.has(target):return null
+   var formula=city.profession_formulas[target]
+   if not state.known.has(formula.a) or not state.known.has(formula.b):return null
+  var facility=false
+  for b in state.buildings:
+   if b.kind==Model.CLONE_SERVICE_BUILDINGS[kind] and b.remaining<=0:facility=true;break
+  if not facility:return null
+ for c in state.clones:
+  if c.has("service") and int(surviving.get(c.job,0))<1:return null
  if state.clones.size()<2:return null
  # Legacy v1 pending tasks had no slot identity; the old layout put them after ready blanks.
  state=state.duplicate(true)

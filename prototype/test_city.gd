@@ -51,7 +51,7 @@ func _initialize():
  m.advance(600)
  check(m.ready_count==3,"ready cap 3")
  var n=m.ready_count
- check(finish_splice(m,"Mayor","Mayor").begins_with("Build another") and m.ready_count==n,"full housing retains blank")
+ check(finish_splice(m,"Mayor","Mayor").contains("Academy") and m.ready_count==n,"full housing retains blank")
  check(finish_splice(m,"Janitor","Janitor").begins_with("No compatible") and m.ready_count==n,"invalid pair retains blank")
  check(m.add_road(Vector2i(0,0))=="","unlocked new road")
  var access=Model.new();access.roads_unlocked=true;access.coins=100000
@@ -77,7 +77,7 @@ func _initialize():
   for i in range(4):
    if mask&(1<<i):road.roads[p+Model.DIRS[i]]=true
   check(road.road_mask(p)==mask,"mask %d"%mask)
- check(m.recipes.size()==60,"60 recipes including two starter duplication formulas")
+ check(m.recipes.size()==61,"61 recipes including two starter duplication formulas")
  var reach={"Mayor":true,"Secretary":true}
  var keep=true
  while keep:
@@ -85,7 +85,7 @@ func _initialize():
   for k in m.recipes:
    var genes=k.split("|")
    if reach.has(genes[0]) and reach.has(genes[1]) and not reach.has(m.recipes[k]):reach[m.recipes[k]]=true;keep=true
- check(reach.size()==60,"60 genes reachable")
+ check(reach.size()==61,"61 genes reachable")
  var full=Model.new();full.build("Basic Residence",Vector2i(0,2),3);full.advance(30);full.clones.append({"job":"Secretary","building":0,"home":3});full.clones.append({"job":"Janitor","building":0,"home":3})
  check(is_equal_approx(full.income(),19.5),"full occupancy +50%")
  var ground=Model.new()
@@ -148,6 +148,7 @@ func _initialize():
  check(shuttle.transfer_tenant(0,2)=="" and shuttle.transfer_tenant(1,2)=="" and shuttle.shuttle_passengers().is_empty(),"shuttle passengers can return to a completed home")
  check(shuttle.clones[0].building==-1 and shuttle.assign_one(0).begins_with("Assigned"),"rehoused passenger can be reassigned")
  var cap=Model.new();cap.build("Basic Residence",Vector2i(0,2),3);cap.build("Basic Residence",Vector2i(7,2),3);cap.build("Basic Residence",Vector2i(6,2),3);cap.advance(30)
+ cap.reproduction_unlocked=true # isolated post-Academy shuttle fixture
  for j in range(6):
   cap.ready_count=1;finish_splice(cap,"Mayor","Mayor")
  for j in range(6):check(cap.transfer_tenant(j,-1)=="","board shuttle seat %d"%j)
@@ -170,7 +171,7 @@ func _initialize():
  var all_categorized=true
  for job in names.recipes.values():
   if names.profession_category(job)=="Uncategorized":all_categorized=false
- check(all_categorized and names.profession_categories.size()==60 and names.profession_category("Mayor")=="Administration" and names.profession_category("Builder")=="Maintenance","approved 60 profession categories")
+ check(all_categorized and names.profession_categories.size()==61 and names.profession_category("Mayor")=="Administration" and names.profession_category("Builder")=="Maintenance","approved 61 profession categories")
  check(names.tenant_earnings(0)=={"base":5.0,"housing":0.0,"full_staff":0.0,"total":5.0},"tenant base coin breakdown")
  names.upgrade_residence(1)
  check(names.tenant_earnings(0).housing==1.0 and names.tenant_earnings(0).total==6.0,"housing coin breakdown")
@@ -239,6 +240,8 @@ func _initialize():
  check(lab.transfer_tenant(2,3)=="" and lab.clones[2].home==3 and lab.clones[2].building==-1 and lab.remaining==30 and lab.reserved_beds(3)==0,"manual housing frees capsule and resumes blank growth without employing clone")
  check(lab.splice_preview("Mayor","Mayor").status=="known" and lab.splice_preview("Mayor","Mayor").job=="Builder","known recipe shows result")
  check(lab.splice("Builder","Secretary").contains("No compatible") and lab.ready_count==2,"invalid recipe does not consume")
+ check(lab.splice("Mayor","Mayor").contains("Academy") and lab.ready_count==2,"reproduction blocked prior to Academy")
+ lab.reproduction_unlocked=true
  check(lab.splice("Mayor","Mayor")=="Splicing started." and lab.clones.size()==3 and lab.known.size()==3,"duplicate must use same formula and timer")
  check(lab.splice("Mayor","Secretary").contains("residence"),"reserved bed prevents other splice")
  lab.advance(15)
@@ -250,7 +253,7 @@ func _initialize():
  var threshold=Model.new()
  for k in range(4):threshold._add("Basic Residence",Vector2i(0,k),3,true)
  for k in range(7):threshold.clones.append({"job":"Mayor","building":-1,"home":3+k/2})
- threshold.ready_count=3;threshold.remaining=0;threshold.known["Builder"]=true
+ threshold.reproduction_unlocked=true;threshold.ready_count=3;threshold.remaining=0;threshold.known["Builder"]=true
  check(threshold.clones.size()==9 and threshold.clone_seconds()==30,"nine-clone timer starts at 30s")
  check(threshold.splice("Mayor","Builder")=="Splicing started." and threshold.clones.size()==9,"starter profession uses regular recipe")
  threshold.advance(20)
@@ -270,7 +273,7 @@ func _initialize():
  hints.known.erase("Merchant")
  check(hints.splice_discovery_available("Mayor") and hints.splice_discovery_available("Secretary") and hints.splice_category_discovery_available("Administration") and not hints.splice_discovery_available("Merchant"),"only known ingredients for missing result highlight")
  var gallery=Model.new()
- check(gallery.profession_records.size()==60 and gallery.profession_records["PG001"].job=="Mayor" and gallery.profession_records["PG060"].job!="","stable 60 profession IDs including starters")
+ check(gallery.profession_records.size()==61 and gallery.profession_records["PG001"].job=="Mayor" and gallery.profession_records["PG060"].job!="","stable 61 profession IDs including starters")
  check(gallery.profession_stats("Mayor").employed==1 and gallery.profession_workplaces("Mayor")[0].rate==5,"profession detail uses actual work slots and rate")
  check(gallery.creature_catalog.size()==12 and gallery.exchange_catalog.size()==5 and gallery.collection_total()==0,"trial collection catalog and five sets start empty")
  check(gallery.grant_card("C001","claim-1",2)=="" and gallery.creature_discovered.size()==1 and gallery.card_quantity("C001")==2,"first acquisition registers unique species and two copies")
@@ -403,8 +406,8 @@ func _initialize():
  for x in [0,1,2]:
   family.add_road(Vector2i(x,8));family.build("Basic Residence",Vector2i(x,7),3)
  family.advance(90)
- while family.clones.size()<10 and family.clones.size()<family.housing():
-  family.advance(90);finish_splice(family,"Mayor","Builder")
+ for pair in [["Secretary","Secretary"],["Mayor","Secretary"],["Builder","Builder"],["Builder","Janitor"],["Merchant","Secretary"],["Secretary","Cashier"],["Mayor","Janitor"]]:
+  family.advance(90);finish_splice(family,pair[0],pair[1])
  check(family.clones.size()==10 and family.housing()==10 and family.build_unlock_error("Family Residence")=="","normal time-only clone production reaches Family unlock")
  family.add_road(Vector2i(6,8))
  var area_before=family.tile_used()
@@ -450,8 +453,8 @@ func _initialize():
    check(roster.profession_categories.has(job) and req[0]>0 and req[1]>0 and req[1]<=50,"valid profession slot and rate "+kind+" / "+job)
   stage_slots[spec.stage-1]+=count_slots;stage_income[spec.stage-1]+=base_income
   check(count_slots<=10 and Model.WORK_SECONDS[kind]>=60 and Model.WORK_SECONDS[kind]<=10800 and spec.issues.size()==2,"worker cap, session range and issue metadata "+kind)
- check(workplace_names.size()==30 and ids.size()==30 and types.size()==60,"30 stable workplaces cover all 60 jobs")
- check(stage_slots==[24,29,40,49,51] and stage_income==[102,188,466,1034,1890],"stage totals match approved 193 slots and 3680 base income")
+ check(workplace_names.size()==30 and ids.size()==30 and types.size()==61,"30 stable workplaces cover all 61 jobs")
+ check(stage_slots==[24,30,40,49,51] and stage_income==[102,193,466,1034,1890],"stage totals match approved 194 slots and 3685 base income")
  check(roster.build_unlock_error("Restaurant").contains("Discover Chef") and roster.build_unlock_error("Spaceport").contains("Discover Astronaut"),"later workplaces locked by profession")
  roster.known["Chef"]=true
  check(roster.build_unlock_error("Restaurant").contains("Population"),"discovery alone insufficient for population gate")
@@ -469,7 +472,7 @@ func _initialize():
    for num in range(Model.SPECS[kind].slots[job][0]):
     var home=complete.free_home()
     complete.clones.append({"job":job,"building":-1,"home":home,"name":"Test Resident"})
- check(complete.clones.size()==193 and complete.housing()==194 and complete.free_home()>=0,"193 named clone fixture with valid beds")
+ check(complete.clones.size()==194 and complete.housing()==194 and complete.free_home()==-1,"194 named clone fixture with valid beds")
  var workplaces_by_kind={"Town Hall":0}
  for k in range(1,workplace_names.size()):
   var kind=workplace_names[k]
@@ -497,9 +500,9 @@ func _initialize():
   for job in spec.slots:expected_rate+=spec.slots[job][0]*spec.slots[job][1]
   check(is_equal_approx(complete.workplace_income(wi),expected_rate*1.5) and complete.workplace_multiplier(wi)==1.5,"full staffing applies 50% once "+kind)
   check(complete.work_remaining(wi)==Model.WORK_SECONDS[kind],"full session starts at configured duration "+kind)
- check(is_equal_approx(complete.income(),5520) and is_equal_approx(complete.max_cps(),5520),"193 slots earn approved 5520 coins/s at full staffing, also Max CPS")
+ check(is_equal_approx(complete.income(),5527.5) and is_equal_approx(complete.max_cps(),5527.5),"194 slots earn approved 5527.5 coins/s at full staffing, also Max CPS")
  var coins_before=complete.coins
- check(is_equal_approx(complete.advance_offline(60),5520*60*0.7) and is_equal_approx(complete.coins-coins_before,5520*60*0.7),"full roster settles offline income at 70% for active sessions")
+ check(is_equal_approx(complete.advance_offline(60),5527.5*60*0.7) and is_equal_approx(complete.coins-coins_before,5527.5*60*0.7),"full roster settles offline income at 70% for active sessions")
  check(complete.start_survey("C010")!="" and not complete.survey_requirements("C010").has("Complete Power Station"),"late wildlife special-building gate now resolvable")
  complete.add_road(Vector2i(8,21))
  check(complete.build("Construction Office",Vector2i(8,20),3)=="" and complete.buildings.back().remaining==30,"duplicate ordinary workplace build permitted after unlock")
@@ -522,7 +525,7 @@ func _initialize():
  check(complete.rename_unlocked() and complete.rename_tenant(0,"Ada Pocket")=="" and complete.build_unlock_error("Civil Registry")!="" and complete.workplace_income(complete.building_at(Vector2i(12,20)))==0,"completed separate civic utility unlocks naming, no duplicate or income")
  var full_state=preload("res://save_store.gd").capture(complete)
  var full_restore=preload("res://save_store.gd").restore(full_state)
- check(full_restore!=null and full_restore.duplicate_unlocked and full_restore.rename_unlocked() and full_restore.clones.size()==193 and preload("res://save_store.gd").capture(full_restore)==full_state,"fully staffed expanded roster, duplicate and Registry round-trip validated")
+ check(full_restore!=null and full_restore.duplicate_unlocked and full_restore.rename_unlocked() and full_restore.clones.size()==194 and preload("res://save_store.gd").capture(full_restore)==full_state,"fully staffed expanded roster, duplicate and Registry round-trip validated")
  var maint=Model.new()
  check(maint.maintenance_wait==600 and maint.maintenance_state(0).is_empty() and maint._raise_issue(0,"Plumbing")!="","new city has quiet first ten minutes and scheduler cooldown")
  maint.maintenance_wait=0
@@ -775,8 +778,62 @@ func _initialize():
  check(housed.transfer_tenant(2,4)=="" and housed.reserved_beds(3)==0 and housed.clones[2].building==-1 and housed.lab_waiting_count()==0,"choosing alternate vacancy releases reservation and never auto-employs")
  housed._add("Construction Office",Vector2i(4,4),3,true)
  check(housed.assign_worker(5,2,"Builder")=="" and housed.clones[2].building==5,"only the subsequent manual assignment employs the housed clone")
+ housed.reproduction_unlocked=true
  check(housed.splice("Mayor","Mayor",1)=="Splicing started." and housed.splice("Mayor","Secretary",0)=="Splicing started.","two independent physical slots can splice concurrently")
  housed._advance_splices(20)
  check(housed.lab_waiting_count()==2 and housed.lab_slots()[1].status=="housing" and housed.lab_slots()[0].status=="housing","concurrent results remain in their exact capsules irrespective of completion order")
+ # Academy gates duplicate production including simultaneous first discovery.
+ var progression=Model.new()
+ progression._add("Basic Residence",Vector2i(0,2),3,true)
+ progression._add("Basic Residence",Vector2i(7,2),3,true)
+ progression.ready_count=3;progression.remaining=0
+ check(progression.splice("Mayor","Mayor")=="Splicing started.","new discovery available before Academy")
+ check(progression.splice("Mayor","Mayor").contains("already") and progression.ready_count==2,"pending discovery cannot duplicate before Academy")
+ progression._advance_splices(15)
+ check(progression.splice_preview("Mayor","Mayor").error.contains("Academy") and progression.splice("Mayor","Mayor").contains("Academy"),"known formula blocked in preview and model")
+ progression.known["Teacher"]=true;progression.known["Farmer"]=true
+ check(progression.splice_preview("Teacher","Farmer").job=="" and progression.splice_preview("Teacher","Farmer").error.contains("Academy") and progression.splice("Teacher","Farmer").contains("Academy"),"Caretaker discovery locked and name hidden before Academy")
+ progression._add(Model.REPRODUCTION_BUILDING,Vector2i(10,10),3,false)
+ progression._advance_construction(479)
+ check(not progression.reproduction_unlocked,"Academy construction does not unlock early")
+ progression._advance_construction(1)
+ check(progression.reproduction_unlocked and progression.splice("Mayor","Mayor")=="Splicing started.","Academy completion unlocks normal duplicate recipe")
+ check(progression.reproduction_error("Caretaker")=="" and progression.splice("Teacher","Farmer")=="Splicing started.","Caretaker discovery available after Academy")
+ check(progression.build_unlock_error(Model.RECYCLE_BUILDING).contains("Caretaker"),"Memorial Park requires Caretaker discovery")
+ progression.known["Caretaker"]=true
+ check(progression.build_unlock_error(Model.RECYCLE_BUILDING).contains("Population"),"Memorial Park population gate")
+ check(progression.recipes[progression.pair_key("Teacher","Farmer")]=="Caretaker","Caretaker combination follows Academy profession")
+ # Clone services protect the last representative, including simultaneous departures.
+ var services=Model.new()
+ check(services.build_unlock_error(Model.RECYCLE_BUILDING).contains("Academy") and services.build_unlock_error(Model.THERAPY_BUILDING).contains("Geneticist"),"recycling early gate and therapy profession gate")
+ check(services.start_clone_service(1,"recycle")!="","unbuilt recycling unavailable")
+ services._add("Basic Residence",Vector2i(0,2),3,true)
+ services._add("Basic Residence",Vector2i(7,2),3,true)
+ services._add(Model.RECYCLE_BUILDING,Vector2i(6,2),3,true)
+ services._add(Model.THERAPY_BUILDING,Vector2i(6,4),3,true)
+ services.clones.append({"job":"Secretary","building":-1,"home":3,"name":"Nia Spare"})
+ services.clones.append({"job":"Secretary","building":-1,"home":3,"name":"Mia Spare"})
+ services.known["Merchant"]=true
+ services.clones.append({"job":"Merchant","building":-1,"home":4,"name":"Mer Original"})
+ check(services.clone_service_error(4,"recycle").contains("at least one") and services.clone_service_error(1,"recycle").contains("Resign"),"unique and employed clones protected")
+ var treatment_wallet=services.coins
+ check(services.start_clone_service(2,"recycle")=="" and services.coins==treatment_wallet and services.residents(3).size()==2,"recycling free and bed occupied until completion")
+ check(services.start_clone_service(3,"recycle")!="" and services.workplace_sale_error(5)!="","one recycler slot and facility protected")
+ check(services.transfer_tenant(2,-1)!="" and services.assignment_error(0,2,"Secretary")!="","processing clone cannot move or take job")
+ check(services.start_clone_service(3,"therapy","Scientist")!="" and services.start_clone_service(3,"therapy","Secretary")!="","therapy cannot discover or choose same profession")
+ check(services.start_clone_service(3,"therapy","Merchant")=="" and services.coins==treatment_wallet-Model.THERAPY_COST,"known formula therapy costs trial fee")
+ services.resign_worker(0,1)
+ check(services.available_profession_clones("Secretary")==1 and services.clone_service_error(1,"recycle")!="","both pending departures cannot protect third")
+ services.advance_offline(59)
+ check(services.clones.size()==5 and services.residents(3).size()==2,"no early recycling vacancy")
+ services.advance_offline(1)
+ check(services.clones.size()==4 and services.residents(3).size()==1 and services.known.has("Secretary") and services.clone_service_index("recycle")==-1,"recycling finishes at exactly 60 seconds and frees bed")
+ check(services.clone_service_index("therapy")==2 and services.clone_service_error(1,"recycle").contains("at least one"),"remaining treatment follows clone after index compaction and last source protected")
+ services.advance_offline(60)
+ check(services.clones[2].job=="Merchant" and services.clones[2].name=="Mia Spare" and services.clones[2].home==3 and services.clones[2].building==-1 and not services.clone_in_service(2),"therapy preserves identity, housing and unemployed status")
+ check(services.profession_stats("Secretary").count==1 and services.profession_stats("Merchant").count==2 and services.known.size()==3,"one representative preserved; no new discovery")
+ check(services.transfer_tenant(2,-1)=="" and services.start_clone_service(2,"recycle")=="" and services.shuttle_passengers().size()==1,"shuttle passenger can recycle but seat stays occupied")
+ services.advance_offline(60)
+ check(services.shuttle_passengers().is_empty() and services.profession_stats("Merchant").count==1,"shuttle seat freed and final target protected")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)

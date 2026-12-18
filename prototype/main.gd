@@ -78,6 +78,11 @@ var phenomenon_panel:PanelContainer
 var workplace_slots:Array[Dictionary]=[]
 var workplace_timer:Label
 var workplace_action_button:Button
+var service_candidate_buttons:Dictionary={}
+var service_target_buttons:Dictionary={}
+var service_confirm_button:Button
+var service_serial=0
+var service_token=0
 var workplace_repair_button:Button
 var maintenance_icons:Dictionary={}
 var phenomenon_icons:Dictionary={}
@@ -512,7 +517,7 @@ func _set_sheet_geometry(requested:Vector2):
   ,CONNECT_ONE_SHOT)
 
 func _clear_sheet(kind:String,title:String):
- premium_token=0
+ premium_token=0;service_token=0
  relocating_workplace=-1
  if kind!="build":_set_build_mode(false)
  gallery_exchange_token=""
@@ -526,7 +531,7 @@ func _clear_sheet(kind:String,title:String):
  build_tabs.visible=kind=="build"
  var residential=kind=="residential"
  var workplace=kind=="workplace"
- var house_popup=residential or kind in ["residence_removal","workplace","worker_picker","workplace_sale","lab","lab_splice","premium_confirm"]
+ var house_popup=residential or kind in ["residence_removal","workplace","worker_picker","workplace_sale","lab","lab_splice","premium_confirm","service_picker","service_target","service_confirm"]
  normal_sheet_header.visible=not residential and not workplace;residential_header.visible=residential;workplace_header.visible=workplace
  sheet_scroll.custom_minimum_size=Vector2(366 if house_popup else 490,496 if residential else (186 if kind=="build" else 232))
  sheet_content.custom_minimum_size.x=354 if house_popup else 476
@@ -542,7 +547,7 @@ func _clear_sheet(kind:String,title:String):
 
 func _close_sheet():
  relocating_workplace=-1
- premium_token=0
+ premium_token=0;service_token=0
  gallery_exchange_token=""
  _close_shuttle_tray();_close_vacancy();_close_tenant_detail();chosen_tenant=-1;transfer_clone=-1
  if build_mode:toast.text=""
@@ -692,7 +697,7 @@ func _tenant_card(parent:Node,j:int)->Button:
  if j>=0:
   var c=city.clones[j];b.icon=tenant_icon
   var work="In shuttle" if c.home==-1 else (city.workplace_label(c.building) if c.building>=0 else "Unemployed")
-  b.text=city.tenant_name(j)+"\n"+c.job
+  b.text=city.tenant_name(j)+"\n"+c.job+(" · Busy" if city.clone_in_service(j) else "")
   b.accessibility_name=city.tenant_name(j)+" — "+c.job+" — "+work+" — details"
   b.toggle_mode=true;b.set_pressed_no_signal(chosen_tenant==j);b.set_meta("tenant_index",j)
   b.set_drag_forwarding(_drag_tenant.bind(j,b),Callable(),Callable())
@@ -826,12 +831,12 @@ func _refresh_tenant_detail():
  if detail_edit_button.disabled:detail_rename_hint.text="Complete Civil Registry to edit names."
  elif not detail_edit_row.visible:detail_rename_hint.text=""
  detail_profession.text=c.job+" · "+city.profession_category(c.job)
- detail_status.text="Employed" if c.building>=0 else "Unemployed"
+ detail_status.text="In treatment" if city.clone_in_service(detail_clone) else ("Employed" if c.building>=0 else "Unemployed")
  detail_workplace.text="Workplace: "+(city.workplace_label(c.building) if c.building>=0 and c.building<city.buildings.size() else "Unemployed")
  detail_earnings.text="%s (+%s) coins/sec"%[_rate_text(wage.base),_rate_text(wage.housing+wage.full_staff)]
  detail_bonus.text="Home +%s · Fully staffed +%s"%[_rate_text(wage.housing),_rate_text(wage.full_staff)]
  if not city.maintenance_state(c.building).is_empty():detail_bonus.text+=" · Maintenance −%d%%"%roundi(100*(1-city.maintenance_factor(c.building)))
- detail_find_button.disabled=city.workplace_issue_error(c.building)!=""
+ detail_find_button.disabled=city.clone_in_service(detail_clone) or city.workplace_issue_error(c.building)!=""
  detail_find_button.tooltip_text=city.workplace_issue_error(c.building)
 
 func _create_vacancy_panel():
@@ -903,6 +908,7 @@ func _move_selected_tenant():
 
 func _begin_map_transfer(j:int):
  if j<0 or j>=city.clones.size():return
+ if city.clone_in_service(j):_say("Clone is undergoing treatment.");return
  _set_build_mode(false)
  transfer_clone=j;chosen_tenant=-1
  sheet.hide();sheet_kind="";_close_shuttle_tray();_close_tenant_detail();selected=-1;target_tile=NO_TILE
@@ -1115,7 +1121,7 @@ func _open_workplace(i:int):
  if b.kind=="Genesis Lab":
   _open_lab(i);return
  _clear_sheet("workplace",b.kind)
- workplace_title.text=b.kind;workplace_title.tooltip_text=city.workplace_label(i);workplace_title.add_theme_font_size_override("font_size",15 if b.kind.length()>18 else 19)
+ workplace_title.text=b.kind;workplace_title.tooltip_text=city.workplace_label(i);workplace_title.add_theme_font_size_override("font_size",13 if _service_kind_for_building(i)!="" else (15 if b.kind.length()>18 else 19))
  workplace_action_button=_button(sheet_content,"",_restart_selected_work)
  workplace_action_button.add_theme_font_size_override("font_size",14)
  workplace_action_button.hide()
@@ -1216,6 +1222,89 @@ func _work_time(seconds:float)->String:
  var n=ceili(seconds)
  return "%02d:%02d:%02d"%[n/3600,(n%3600)/60,n%60]
 
+func _service_kind_for_building(i:int)->String:
+ if i<0 or i>=city.buildings.size():return ""
+ for kind in Model.CLONE_SERVICE_BUILDINGS:
+  if city.buildings[i].kind==Model.CLONE_SERVICE_BUILDINGS[kind]:return kind
+ return ""
+
+func _service_clone_index(ref:Dictionary)->int:
+ for j in range(city.clones.size()):
+  if is_same(city.clones[j],ref):return j
+ return -1
+
+func _open_service_picker(i:int):
+ var kind=_service_kind_for_building(i)
+ if kind=="" or city.buildings[i].remaining>0 or city.clone_service_index(kind)>=0:return
+ selected=i;_clear_sheet("service_picker","Retire clone" if kind=="recycle" else "Gene therapy")
+ _set_sheet_geometry(Vector2(400,540));sheet_scroll.custom_minimum_size=Vector2(366,470)
+ service_candidate_buttons.clear()
+ _label(sheet_content,"Select an unemployed duplicate. The final clone of each profession is protected.",15,Color("b0cec0"))
+ for j in range(city.clones.size()):
+  var c=city.clones[j]
+  if c.building>=0 or c.home==Model.LAB_HOME:continue
+  var error=city.clone_service_error(j,kind)
+  var b=_button(sheet_content,"%s · %s%s"%[city.tenant_name(j),c.job," · Shuttle" if c.home==-1 else ""],func():
+   if sheet_kind!="service_picker":return
+   var index=_service_clone_index(c)
+   if city.clone_service_error(index,kind)!="":return
+   if kind=="recycle":_open_service_confirm(i,c,kind,"")
+   else:_open_service_targets(i,c))
+  b.disabled=error!="";b.tooltip_text=error
+  if b.disabled:b.text+="
+"+error
+  service_candidate_buttons[j]=b
+ if service_candidate_buttons.is_empty():_label(sheet_content,"No unemployed clones available.",15)
+ _button(sheet_content,"Back",func():_open_workplace(i))
+
+func _open_service_targets(i:int,ref:Dictionary):
+ var j=_service_clone_index(ref)
+ if city.clone_service_error(j,"therapy")!="":return
+ selected=i;_clear_sheet("service_target","Select profession")
+ _set_sheet_geometry(Vector2(400,620));sheet_scroll.custom_minimum_size=Vector2(366,552)
+ service_target_buttons.clear()
+ _label(sheet_content,"Choose a discovered formula for "+city.tenant_name(j)+". Name and housing stay the same.",15,Color("b0cec0"))
+ var jobs=city.known.keys();jobs.sort()
+ for job in jobs:
+  if job==ref.job:continue
+  var f=city.profession_formulas.get(job,{})
+  if f.is_empty() or not city.known.has(f.a) or not city.known.has(f.b):continue
+  var b=_button(sheet_content,job+"
+"+f.a+" + "+f.b,func():
+   if sheet_kind=="service_target":_open_service_confirm(i,ref,"therapy",job))
+  b.disabled=city.clone_service_error(j,"therapy",job)!=""
+  b.tooltip_text=city.clone_service_error(j,"therapy",job)
+  service_target_buttons[job]=b
+ if service_target_buttons.is_empty():_label(sheet_content,"No other discovered formula is available.",15)
+ _button(sheet_content,"Back",func():_open_service_picker(i))
+
+func _open_service_confirm(i:int,ref:Dictionary,kind:String,target:String):
+ var j=_service_clone_index(ref)
+ if j<0:return
+ selected=i;_clear_sheet("service_confirm","Confirm retirement" if kind=="recycle" else "Confirm therapy")
+ _set_sheet_geometry(Vector2(400,350));sheet_scroll.custom_minimum_size=Vector2(366,282)
+ var description="%s · %s
+%s"%[city.tenant_name(j),ref.job,"Permanent retirement after 60 seconds. Frees the occupied bed or shuttle seat. No reward. Profession stays discovered." if kind=="recycle" else "Reassign to "+target+" in 120 seconds for "+_format(Model.THERAPY_COST)+" coins. Retains name and housing; assign employment manually."]
+ _label(sheet_content,description,16)
+ var err=_label(sheet_content,city.clone_service_error(j,kind,target),14,Color("f2d18a"))
+ service_serial+=1;var token=service_serial;service_token=token
+ service_confirm_button=_button(sheet_content,"Confirm",func():
+  if sheet_kind!="service_confirm" or service_token!=token:return
+  var index=_service_clone_index(ref)
+  var old_coins=city.coins
+  var error=city.start_clone_service(index,kind,target)
+  if error!="":err.text=error;return
+  if not _save_now():
+   ref.erase("service");city.coins=old_coins
+   err.text="Save failed. Treatment not started.";return
+  service_token=0;_open_workplace(i);_say("Clone treatment started."))
+ service_confirm_button.disabled=err.text!=""
+ _button(sheet_content,"Cancel",func():
+  if sheet_kind!="service_confirm" or service_token!=token:return
+  service_token=0
+  if kind=="therapy":_open_service_targets(i,ref)
+  else:_open_service_picker(i))
+
 func _restart_selected_work():
  if sheet_kind!="workplace":return
  if selected>=0 and selected<city.buildings.size() and city.buildings[selected].remaining>0:_open_construction_finish(selected);return
@@ -1229,10 +1318,11 @@ func _restart_selected_work():
    toast.text="Energize failed to save; please retry."
   else:toast.text="Energized %d workplaces. Cooldown: 1 hour."%targets.size()
   _refresh();queue_redraw();return
+ if _service_kind_for_building(selected)!="":_open_service_picker(selected);return
  # Normal work sessions are restarted directly on the map.
 
 func _resize_workplace(with_issue:bool):
- var special=city.buildings[selected].remaining>0 or city.buildings[selected].kind==Model.ENERGY_BUILDING
+ var special=city.buildings[selected].remaining>0 or city.buildings[selected].kind==Model.ENERGY_BUILDING or _service_kind_for_building(selected)!=""
  var height=clampf(132+55*workplace_slots.size()+(48 if special else 0),216,750)+(66 if with_issue else 0)
  sheet_scroll.custom_minimum_size.y=height-64
  _set_sheet_geometry(Vector2(400,height))
@@ -1270,8 +1360,9 @@ func _refresh_workplace():
  var can_restart=_can_recharge(selected)
  workplace_timer.text=_work_time(left) if not utility else ""
  workplace_timer.modulate=Color("fbe28c") if can_restart else Color.WHITE
- workplace_timer.tooltip_text=""
- var show_action=b.remaining>0 or (utility and b.kind==Model.ENERGY_BUILDING)
+ workplace_timer.tooltip_text="Profession reproduction unlocked" if b.kind==Model.REPRODUCTION_BUILDING and b.remaining<=0 else ""
+ var service_kind=_service_kind_for_building(selected)
+ var show_action=b.remaining>0 or (utility and (b.kind==Model.ENERGY_BUILDING or service_kind!=""))
  var action_changed=workplace_action_button.visible!=show_action
  workplace_action_button.visible=show_action
  if b.remaining>0:
@@ -1286,6 +1377,12 @@ func _refresh_workplace():
   if targets.is_empty() and city.energize_cooldown<=0:workplace_action_button.text="All staffed workplaces energized"
   workplace_action_button.disabled=city.energize_error()!=""
   workplace_action_button.tooltip_text="Refills staffed workplaces including ordinary damage; hacked systems must be repaired first."
+ elif service_kind!="":
+  var client=city.clone_service_index(service_kind)
+  workplace_timer.text=_work_time(city.clones[client].service.remaining) if client>=0 else "Ready"
+  workplace_action_button.text=("Processing "+city.tenant_name(client)) if client>=0 else ("Retire clone" if service_kind=="recycle" else "Reassign profession")
+  workplace_action_button.disabled=client>=0
+  workplace_action_button.tooltip_text="One unemployed duplicate at a time. The last clone of each profession is protected."
  elif utility:
   workplace_timer.text="Name editing unlocked"
   workplace_timer.tooltip_text="Name customization unlocked"
@@ -2021,7 +2118,7 @@ func _refresh_lab():
    capsule.clip_text=true
   return
  if sheet_kind!="lab_splice":return
- lab_housing.text="Housing %d/%d  •  Professions %d/60"%[city.clones.size()+city.pending_splices.size(),city.housing(),city.known.size()]
+ lab_housing.text="Housing %d/%d  •  Professions %d/%d"%[city.clones.size()+city.pending_splices.size(),city.housing(),city.known.size(),city.profession_records.size()]
  if lab_known_count!=city.known.size():
   lab_known_count=city.known.size()
   for i in range(lab_pickers.size()):_render_lab_picker(i)
@@ -2032,7 +2129,7 @@ func _refresh_lab():
  var has_result=preview.status in ["new","known"]
  lab_preview.add_theme_font_size_override("font_size",24 if has_result else 17)
  lab_preview_status.visible=has_result
- lab_preview_status.text="Undiscovered Profession" if preview.status=="new" else "Discovered" if preview.status=="known" else ""
+ lab_preview_status.text="Undiscovered Profession" if preview.status=="new" else ("Discovered" if city.reproduction_unlocked else "Discovered • reproduction locked") if preview.status=="known" else ""
  if preview.status=="unselected":lab_preview.text="Select two professions"
  elif preview.status=="new":lab_preview.text="???"
  elif preview.status=="known":lab_preview.text=preview.job
@@ -2151,8 +2248,11 @@ func _process(delta):
  if suspended:return
  var maintenance_before=city.maintenance_revision
  var phenomenon_before=city.phenomenon_revision;var started_before=city.phenomenon_started
- var clones_before=city.clones.size();var known_before=city.known.size()
+ var clones_before=city.clones.size();var known_before=city.known.size();var services_before=city.clone_service_revision
  city.advance(delta*speed);city.advance_energize(delta);tick+=delta
+ if city.clone_service_revision!=services_before:
+  # Clone indices changed; invalidate open tenant/worker picker callbacks.
+  _close_sheet();_say("Clone treatment completed.")
  if city.clones.size()>clones_before:
   _save_now()
   toast.text=("Discovered " if city.known.size()>known_before else "Produced ")+city.clones.back().job+"! Assign a home." if city.clones.size()==clones_before+1 else "%d splices completed."%(city.clones.size()-clones_before)
@@ -2170,7 +2270,7 @@ func _process(delta):
 func _refresh():
  _refresh_phenomenon()
  shards_label.text="Shards  "+_format(city.gene_shards)
- professions_label.text="Professions  %d/60"%city.known.size()
+ professions_label.text="Professions  %d/%d"%[city.known.size(),city.profession_records.size()]
  coins_label.text="Coins  "+_format(floori(city.coins))
  happiness_label.text="Happiness  %d/%d"%[mini(city.placed_happiness(),city.happiness_cap()),city.happiness_cap()]
  happiness_label.tooltip_text="Placed happiness: %d · Discount: %.2f%%"%[city.placed_happiness(),city.happiness_discount()*100]

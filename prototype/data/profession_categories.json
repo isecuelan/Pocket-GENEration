@@ -58,5 +58,6 @@
   "Mail Carrier": "Transport",
   "Courier": "Transport",
   "Driver": "Transport",
-  "Pilot": "Transport"
+  "Pilot": "Transport",
+  "Caretaker": "Maintenance"
 }

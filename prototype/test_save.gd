@@ -26,6 +26,13 @@ func meta()->Dictionary:return {"seen":{"C001":true},"exchange_serial":12,"debug
 func _initialize():call_deferred("run")
 
 func run():
+ var academy=Model.new()
+ academy._add("Academy",Vector2i(4,4),3,true)
+ var legacy_academy=Store.capture(academy)
+ legacy_academy.erase("reproduction_unlocked")
+ legacy_academy.buildings.back().kind="School"
+ var migrated_academy=Store.restore(legacy_academy)
+ check(migrated_academy!=null and migrated_academy.reproduction_unlocked and migrated_academy.completed_building("Academy"),"legacy completed School migrates to Academy and unlocks reproduction")
  var s=temp_store()
  var m=Model.new()
  check(s.load_city(1000).status=="new","missing saves start fresh")
@@ -367,6 +374,31 @@ func run():
  check(waiting_store.write(waiting_reload,meta(),5020),"manual house assignment saves")
  var housed_reload=waiting_store.load_city(5020).city
  check(housed_reload.clones[2].home==3 and housed_reload.clones[2].building==-1 and housed_reload.lab_waiting_count()==1,"housed clone remains unemployed after reload")
+ var treatment_model=Model.new()
+ treatment_model._add("Basic Residence",Vector2i(0,2),3,true)
+ treatment_model._add("Basic Residence",Vector2i(7,2),3,true)
+ treatment_model._add(Model.RECYCLE_BUILDING,Vector2i(6,2),3,true)
+ treatment_model._add(Model.THERAPY_BUILDING,Vector2i(6,4),3,true)
+ treatment_model.clones.append({"job":"Secretary","building":-1,"home":3,"name":"Nia Spare"})
+ treatment_model.clones.append({"job":"Secretary","building":-1,"home":3,"name":"Mia Spare"})
+ treatment_model.known["Merchant"]=true
+ treatment_model.clones.append({"job":"Merchant","building":-1,"home":4,"name":"Mer Original"})
+ check(treatment_model.start_clone_service(2,"recycle")=="" and treatment_model.start_clone_service(3,"therapy","Merchant")=="","start simultaneous clone services for save")
+ var treatment_state=Store.capture(treatment_model)
+ check(Store.restore(treatment_state)!=null,"save accepts valid pending clone services")
+ var invalid_treatment=treatment_state.duplicate(true);invalid_treatment.clones[1].job="Merchant";invalid_treatment.clones[1].building=-1
+ check(Store.restore(invalid_treatment)==null,"save rejects pending departure of last protected profession")
+ invalid_treatment=treatment_state.duplicate(true);invalid_treatment.clones[2].service.remaining=61
+ check(Store.restore(invalid_treatment)==null,"save rejects out-of-range treatment timer")
+ invalid_treatment=treatment_state.duplicate(true);invalid_treatment.clones[3].service.target="Scientist"
+ check(Store.restore(invalid_treatment)==null,"save rejects undiscovered therapy target")
+ var treatment_store=temp_store()
+ check(treatment_store.write(treatment_model,meta(),6000),"persist recycling and therapy timers")
+ var treatment_reload=treatment_store.load_city(6060).city
+ check(treatment_reload!=null and treatment_reload.clones.size()==4 and treatment_reload.clones[2].service.remaining==60,"offline recycle completes while therapy persists")
+ check(treatment_store.write(treatment_reload,meta(),6060),"checkpoint partial therapy")
+ treatment_reload=treatment_store.load_city(6120).city
+ check(treatment_reload!=null and treatment_reload.clones[2].job=="Merchant" and not treatment_reload.clone_in_service(2) and treatment_reload.profession_stats("Secretary").count==1,"offline therapy completes and source remains protected")
  root.remove_child(premium_ui);premium_ui.queue_free()
  for dir in dirs:
   for name in DirAccess.get_files_at(dir):DirAccess.remove_absolute(dir.path_join(name))
