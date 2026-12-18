@@ -112,9 +112,12 @@ var shuttle_slots:VBoxContainer
 var shuttle_seats:Array[Button]=[]
 var shuttle_close_button:Button
 var shuttle_tween:Tween
-const SHUTTLE_REST=Vector2(408,238)
-const SHUTTLE_WIDTH=128.0
-const HOUSE_WITH_SHUTTLE_X=4.0
+const SHUTTLE_REST=Vector2(450,174)
+const SHUTTLE_WIDTH=82.0
+const SHUTTLE_SEAT_SIZE=52.0
+const SHUTTLE_HEIGHT=382.0
+const HOUSE_WITH_SHUTTLE_X=42.0
+var zoom_controls:HBoxContainer
 const HOUSE_POPUP_SIZE=Vector2(400,560)
 const HOUSE_POPUP_POSITION=Vector2(70,240)
 var tenant_icon:ImageTexture
@@ -285,9 +288,9 @@ func _ui():
  build_hint.position=Vector2(114,169);build_hint.size=Vector2(312,28)
  build_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  build_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE;build_hint.hide()
- var controls=HBoxContainer.new();controls.position=Vector2(420,184);add_child(controls)
- _button(controls,"−",func():_zoom_at(0.85,Vector2(270,450)))
- _button(controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
+ zoom_controls=HBoxContainer.new();zoom_controls.position=Vector2(420,184);add_child(zoom_controls)
+ _button(zoom_controls,"−",func():_zoom_at(0.85,Vector2(270,450)))
+ _button(zoom_controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
  var status=HBoxContainer.new();status.position=Vector2(70,124);status.size.x=390;add_child(status)
  ready_label=_label(status,"",15,Color("afd8c5"))
  sheet=PanelContainer.new();sheet.position=Vector2(8,597);sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
@@ -762,16 +765,14 @@ func _complete_map_transfer(i:int):
 func _create_shuttle_tray():
  shuttle_tray=PanelContainer.new()
  var style=_style(Color("1e352f"),Color("80aa8c"),10)
- style.content_margin_left=6;style.content_margin_right=6;style.content_margin_top=4;style.content_margin_bottom=4
+ style.content_margin_left=4;style.content_margin_right=4;style.content_margin_top=4;style.content_margin_bottom=4
  shuttle_tray.add_theme_stylebox_override("panel",style);add_child(shuttle_tray)
  var col=VBoxContainer.new();col.add_theme_constant_override("separation",3);shuttle_tray.add_child(col)
  var row=HBoxContainer.new();col.add_child(row)
- shuttle_tray_title=_label(row,"Shuttle",12);shuttle_tray_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ shuttle_tray_title=_label(row,"0/6",12);shuttle_tray_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;shuttle_tray_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  shuttle_close_button=_house_icon(row,"Close shuttle","<path d='M6 6l12 12M18 6L6 18'/>",_close_shuttle_tray)
- shuttle_slots=VBoxContainer.new();shuttle_slots.add_theme_constant_override("separation",4);col.add_child(shuttle_slots)
- var hint=_label(col,"Tap for a home. Drag to a vacant bed.",11,Color("afd8c5"))
- hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.size=Vector2(SHUTTLE_WIDTH,414);shuttle_tray.hide()
+ shuttle_slots=VBoxContainer.new();shuttle_slots.add_theme_constant_override("separation",3);col.add_child(shuttle_slots)
+ shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.size=Vector2(SHUTTLE_WIDTH,SHUTTLE_HEIGHT);shuttle_tray.hide()
 
 func _open_shuttle():
  if shuttle_tray.visible:_close_shuttle_tray();return
@@ -781,10 +782,11 @@ func _open_shuttle():
 func _show_shuttle_tray():
  if not is_instance_valid(shuttle_tray):return
  _refresh_shuttle_seats()
- shuttle_tray.size=Vector2(SHUTTLE_WIDTH,414)
- shuttle_tray.set_deferred("size",Vector2(SHUTTLE_WIDTH,414))
+ shuttle_tray.size=Vector2(SHUTTLE_WIDTH,SHUTTLE_HEIGHT)
+ shuttle_tray.set_deferred("size",Vector2(SHUTTLE_WIDTH,SHUTTLE_HEIGHT))
  if shuttle_tray.visible:return
  if sheet_kind=="residential" and sheet.visible:sheet.position.x=HOUSE_WITH_SHUTTLE_X
+ zoom_controls.position.x=330
  if is_instance_valid(shuttle_tween):shuttle_tween.kill()
  shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.show()
  shuttle_tween=create_tween();shuttle_tween.tween_property(shuttle_tray,"position",SHUTTLE_REST,0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -793,6 +795,7 @@ func _close_shuttle_tray():
  if not is_instance_valid(shuttle_tray):return
  if is_instance_valid(shuttle_tween):shuttle_tween.kill()
  if shuttle_tray.visible and sheet_kind=="residential" and sheet.visible:sheet.position.x=HOUSE_POPUP_POSITION.x
+ zoom_controls.position.x=420
  shuttle_tray.hide();shuttle_tray.position=Vector2(540,SHUTTLE_REST.y)
 
 func _refresh_shuttle_seats():
@@ -800,19 +803,23 @@ func _refresh_shuttle_seats():
  for child in shuttle_slots.get_children():shuttle_slots.remove_child(child);child.queue_free()
  shuttle_seats.clear()
  var aboard=city.shuttle_passengers()
- shuttle_tray_title.text="Shuttle %d/6"%aboard.size()
+ shuttle_tray_title.text="%d/6"%aboard.size()
+ shuttle_tray_title.accessibility_name="Shuttle %d of 6 seats occupied"%aboard.size()
  for n in range(Model.SHUTTLE_CAPACITY):
   var j:int=city.shuttle_occupant(n)
   var b=_button(shuttle_slots,"",func():
    if j>=0:_begin_map_transfer(j))
-  b.custom_minimum_size=Vector2(0,50);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.clip_text=true
-  b.add_theme_font_size_override("font_size",11)
+  b.custom_minimum_size=Vector2(SHUTTLE_SEAT_SIZE,SHUTTLE_SEAT_SIZE)
+  b.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+  b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+  b.clip_text=true;b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  b.add_theme_font_size_override("font_size",10)
   for state in ["normal","hover","pressed","disabled"]:
    var st=_style(Color("263d33") if j>=0 else Color("172d28"),Color("668472"))
    st.content_margin_left=2;st.content_margin_right=2;st.content_margin_top=2;st.content_margin_bottom=2
    b.add_theme_stylebox_override(state,st)
   b.text=city.clones[j].job if j>=0 else "+"
-  b.tooltip_text=city.tenant_name(j)+" · "+city.clones[j].job if j>=0 else "Vacant shuttle seat"
+  b.tooltip_text=city.tenant_name(j)+" · "+city.clones[j].job if j>=0 else "Vacant shuttle seat — drag a tenant here"
   b.accessibility_name=city.clones[j].job+" — choose house" if j>=0 else "Vacant shuttle seat"
   b.set_drag_forwarding(_drag_shuttle_passenger.bind(n,b),_can_drop_tenant.bind(n),_drop_tenant.bind(n))
   shuttle_seats.append(b)

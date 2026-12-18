@@ -189,15 +189,32 @@ func run():
  check(ui.sheet_kind=="residential" and ui.sheet.visible and ui.shuttle_tray.visible and ui.shuttle_seats.size()==6,"shuttle slides in without closing tenant grid")
  await create_timer(0.3).timeout
  check(ui.shuttle_slots is VBoxContainer and ui.shuttle_seats[0].position.x==ui.shuttle_seats[5].position.x and ui.shuttle_seats[0].get_global_rect().end.y<ui.shuttle_seats[5].get_global_rect().position.y,"six shuttle seats form one vertical column")
+ check(ui.shuttle_seats.all(func(b):return b.size.is_equal_approx(Vector2(ui.SHUTTLE_SEAT_SIZE,ui.SHUTTLE_SEAT_SIZE))),"each shuttle seat is an exact 52x52 square")
+ var labels_fit=true
+ for job in ui.city.profession_categories:
+  var paragraph=TextParagraph.new()
+  paragraph.width=ui.SHUTTLE_SEAT_SIZE-4
+  paragraph.break_flags=TextServer.BREAK_MANDATORY|TextServer.BREAK_WORD_BOUND|TextServer.BREAK_ADAPTIVE
+  paragraph.add_string(job,ThemeDB.fallback_font,10)
+  labels_fit=labels_fit and paragraph.get_size().y<=ui.SHUTTLE_SEAT_SIZE-4
+ check(labels_fit,"all 60 profession labels fit the square text area with wrapping")
+ check(ui.shuttle_tray.size.x<=82 and ui.shuttle_tray.size.y<=382 and ui.shuttle_tray.get_global_rect().end.y<=556,"compact shuttle ends in upper-middle map")
+ check(not ui.zoom_controls.get_global_rect().intersects(ui.shuttle_tray.get_global_rect()),"zoom controls do not overlap open shuttle")
  check(ui.shuttle_tray.position.is_equal_approx(ui.SHUTTLE_REST) and ui.shuttle_tray.get_global_rect().end.x<=540 and ui.shuttle_tray.get_global_rect().end.y<=907 and ui.sheet.get_global_rect().end.x<=ui.shuttle_tray.position.x,"vertical shuttle tray fits beside house without overlay")
  var payload={"tenant":1,"source":1}
  check(ui._can_drop_tenant(Vector2.ZERO,payload,4),"vacant shuttle seat accepts tenant drag")
  ui._drop_tenant(Vector2.ZERO,payload,4)
  await process_frame
- check(ui.city.shuttle_occupant(4)==1 and ui.city.clones[1].building==-1 and ui.info.text.contains("Tenants 0/2") and ui.shuttle_tray.visible and ui.shuttle_tray_title.text=="Shuttle 1/6","drag drop boards exact seat and updates tenant grid")
+ check(ui.city.shuttle_occupant(4)==1 and ui.city.clones[1].building==-1 and ui.info.text.contains("Tenants 0/2") and ui.shuttle_tray.visible and ui.shuttle_tray_title.text=="1/6","drag drop boards exact seat and updates tenant grid")
+ check(ui.shuttle_seats[4].text=="Secretary" and ui.shuttle_seats[4].size.is_equal_approx(Vector2(52,52)),"occupied square immediately displays occupation")
+ var previous_job=ui.city.clones[1].job
+ ui.city.clones[1].job="Automation Engineer";ui._refresh_shuttle_seats()
+ await process_frame
+ check(ui.shuttle_seats[4].text=="Automation Engineer" and ui.shuttle_seats[4].autowrap_mode==TextServer.AUTOWRAP_WORD_SMART and ui.shuttle_seats[4].size.is_equal_approx(Vector2(52,52)),"long profession wraps in fixed square without shortening its name")
+ ui.city.clones[1].job=previous_job;ui._refresh_shuttle_seats()
  check(not ui._can_drop_tenant(Vector2.ZERO,payload,4),"occupied seat rejects repeated drop")
  ui.shuttle_close_button.pressed.emit()
- check(not ui.shuttle_tray.visible and ui.sheet.visible and not ui.house_remove_button.disabled and ui.sheet.position.x==ui.HOUSE_POPUP_POSITION.x,"X closes only shuttle and recenters vacant house")
+ check(not ui.shuttle_tray.visible and ui.sheet.visible and not ui.house_remove_button.disabled and ui.sheet.position.x==ui.HOUSE_POPUP_POSITION.x and ui.zoom_controls.position.x==420,"X closes only shuttle and recenters house/restores zoom")
  ui.house_remove_button.pressed.emit()
  await process_frame
  check(ui.sheet_kind=="residence_removal" and ui.info.text.contains("Refund: 1,500 coins") and ui.info.text.contains("vacant") and ui.sheet.size.x<=410,"vacant sale confirmation stays in compact popup")
