@@ -1216,7 +1216,7 @@ func _restart_selected_work():
    toast.text="Energize failed to save; please retry."
   else:toast.text="Energized %d workplaces. Cooldown: 1 hour."%targets.size()
   _refresh();queue_redraw();return
- # Normal work sessions are restarted exclusively by the map badge.
+ # Normal work sessions are restarted directly on the map.
 
 func _resize_workplace(with_issue:bool):
  var special=city.buildings[selected].remaining>0 or city.buildings[selected].kind==Model.ENERGY_BUILDING
@@ -1285,7 +1285,7 @@ func _refresh_workplace():
   workplace_timer.tooltip_text="Repair hacked system before energizing."
   if left<=0:workplace_timer.text="Hacked"
  elif not utility:
-  workplace_timer.tooltip_text=("Energize at %d%% income; repair separately."%roundi(100*city.maintenance_factor(selected))) if locked else ("Tap the map lightning badge to recharge." if can_restart else "")
+  workplace_timer.tooltip_text=("Energize at %d%% income; repair separately."%roundi(100*city.maintenance_factor(selected))) if locked else ("Tap the building or lightning badge to recharge." if can_restart else "")
  workplace_rotate.disabled=b.remaining>0 or locked
  workplace_rotate.tooltip_text=lock
  workplace_move.disabled=locked
@@ -2407,6 +2407,8 @@ func _map_click(pos:Vector2):
   return
  var i=city.building_at(p)
  if i>=0:
+  # First tap on any recharge-eligible workplace consumes only the recharge.
+  if _can_recharge(i):_energize_map_workplace(i);return
   _open_workplace(i)
  elif city.roads.has(p):_open_road(p)
 

@@ -303,8 +303,11 @@ func run():
  await process_frame
  check(ui.workplace_timer.get_global_rect().position.y>=ui.workplace_title.get_global_rect().end.y and absf(ui.workplace_timer.get_global_rect().get_center().x-ui.workplace_title.get_global_rect().get_center().x)<1,"work timer centered directly below title")
  ui._close_sheet();ui._map_click(ui.center(Vector2i(4,1)))
- check(ui.city.work_remaining(0)==0 and ui.sheet_kind=="workplace","tapping expired building opens details without energizing")
- ui._close_sheet()
+ check(ui.city.work_remaining(0)==300 and not ui.sheet.visible,"first tap on expired workplace recharges without opening popup")
+ ui.city.buildings[0].work_left=287
+ ui._map_click(ui.center(Vector2i(4,1)))
+ check(ui.sheet_kind=="workplace" and ui.city.work_remaining(0)==287,"second tap opens details without resetting active timer")
+ ui._close_sheet();ui.city.buildings[0].work_left=0
  var recharge=ui._recharge_badge_rect(0)
  check(recharge.size==Vector2(22,22) and not ui._recharge_badge_rect(1).has_area() and not ui._recharge_badge_rect(4).has_area(),"small recharge badge only on eligible expired staffed workplace")
  ui._map_click(recharge.get_center())
@@ -956,6 +959,27 @@ func run():
  check(ui.city.work_remaining(second_workplace)>0 and ui.city.work_remaining(0)==0 and not ui.sheet.visible,"first recharge affects only tapped workplace")
  ui._map_click(ui._recharge_badge_rect(0).get_center())
  check(ui.city.work_remaining(0)>0 and not ui.sheet.visible,"second recharge can follow immediately without popup")
+ ui.city.buildings[0].work_left=0
+ var body_point=ui.center(ui.city.buildings[0].pos)
+ recharge_down.position=body_point;recharge_up.position=body_point
+ root.push_input(recharge_down);root.push_input(recharge_up)
+ check(ui.city.work_remaining(0)==300 and not ui.sheet.visible,"actual pointer first building tap recharges")
+ root.push_input(recharge_down);root.push_input(recharge_up)
+ check(ui.sheet_kind=="workplace" and ui.selected==0 and ui.city.work_remaining(0)==300,"actual pointer second building tap opens popup")
+ ui._close_sheet();ui.city.buildings[0].work_left=300
+ ui.city.maintenance_wait=0;ui.city._raise_issue(0,"Plumbing");ui.city.buildings[0].work_left=0
+ check(ui._maintenance_badge_rect(0).has_area() and ui._recharge_badge_rect(0).has_area(),"ordinary failure and expired shift fixture has both badges")
+ ui._map_click(ui._maintenance_badge_rect(0).get_center())
+ check(ui.sheet_kind=="workplace" and ui.city.work_remaining(0)==0,"repair badge still opens issue immediately even when recharge eligible")
+ ui._close_sheet();ui._map_click(body_point)
+ check(ui.city.work_remaining(0)==300 and not ui.sheet.visible and is_equal_approx(ui.city.workplace_income(0),1.25),"damaged workplace body tap recharges at reduced income")
+ ui._close_sheet();ui.city=load("res://city_model.gd").new();ui.city.phenomenon_tier=2;ui.city._phenomenon_start("cyberattack");ui.city.buildings[0].work_left=0
+ ui._map_click(ui.center(ui.city.buildings[0].pos))
+ check(ui.sheet_kind=="workplace" and ui.city.work_remaining(0)==0 and ui.city.is_hacked(0),"hacked workplace opens repair details without recharging")
+ ui._close_sheet();ui.city=load("res://city_model.gd").new();ui.city.resign_worker(0,0);ui.city.resign_worker(0,1);ui.city.buildings[0].work_left=0
+ ui._map_click(ui.center(ui.city.buildings[0].pos))
+ check(ui.sheet_kind=="workplace" and ui.city.work_remaining(0)==0,"unstaffed workplace opens staffing details rather than charging")
+
  ui.origin-=Vector2(13,21)
 
  ui.set_process(true)
