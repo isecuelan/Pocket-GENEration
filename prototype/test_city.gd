@@ -692,5 +692,67 @@ func _initialize():
  locked_work.maintenance_wait=0
  check(locked_work._raise_issue(3,"Equipment")=="" and locked_work.employment_error(2,3).contains("Repair"),"unemployed clone cannot apply to damaged destination")
  check(locked_work.workplace_sale_error(3).contains("Repair") and locked_work.apply_or_transfer(1,0)!="","damaged ordinary workplace cannot sell or transfer workers out")
+ # Phenomena: all threshold weights, timer boundaries and offline settlement.
+ var event_city=Model.new()
+ event_city.advance(1)
+ check(event_city.phenomenon_tier==0 and event_city.phenomenon_wait==0 and not event_city._phenomenon_start("productivity"),"phenomena locked below ten clones")
+ for event_n in range(2,10):event_city.clones.append({"job":"Mayor","building":-1,"home":1})
+ event_city.advance(0.1)
+ check(event_city.phenomenon_tier==1 and event_city.phenomenon_weights().size()==4 and event_city.phenomenon_wait>=1199.9 and not event_city._phenomenon_start("recession"),"at ten clones only buff weights and initial wait")
+ for event_n in range(10,25):event_city.clones.append({"job":"Mayor","building":-1,"home":1})
+ event_city.advance(0.1)
+ check(event_city.phenomenon_tier==2 and event_city.phenomenon_weights()==Model.PHENOMENON_WEIGHTS[2],"25 clones unlock exact 60/40 weights")
+ for event_n in range(25,100):event_city.clones.append({"job":"Mayor","building":-1,"home":1})
+ event_city.advance(0.1)
+ event_city.clones.resize(25);event_city.advance(0.1)
+ check(event_city.phenomenon_tier==3 and event_city.phenomenon_weights()==Model.PHENOMENON_WEIGHTS[3],"100-clone 50/50 tier is permanent")
+ check(event_city._phenomenon_start("productivity") and event_city.income()==10 and event_city.max_cps()==8 and not event_city._phenomenon_start("recession"),"productivity adds one per working clone but not to Max CPS or overlapping events")
+ event_city.active_phenomenon.remaining=5;event_city.buildings[0].work_left=300
+ var wait_event=event_city.phenomenon_wait
+ check(is_equal_approx(event_city.advance_offline(10),63.0) and event_city.active_phenomenon.is_empty() and event_city.phenomenon_wait==wait_event,"offline applies buff only until exact expiry; no new event clock")
+ check(event_city._phenomenon_start("recession") and event_city.income()==6 and event_city.max_cps()==8,"recession subtracts one per active clone, not from potential")
+ event_city.active_phenomenon.clear()
+ event_city._phenomenon_start("energy_shortage");event_city.buildings[0].work_left=6
+ check(is_equal_approx(event_city.advance_offline(5),22.4) and event_city.work_remaining(0)==0,"energy shortage consumes 1.5x work time and pays only actual active seconds")
+ event_city.active_phenomenon.clear();event_city.ready_count=0;event_city.remaining=30
+ event_city._phenomenon_start("genetic_acceleration");event_city.advance_offline(10)
+ check(is_equal_approx(event_city.remaining,15),"genetic acceleration progresses blank timer 50 percent faster")
+ event_city.active_phenomenon.clear();event_city._phenomenon_start("genetic_instability");event_city.active_phenomenon.remaining=5
+ event_city.pending_splices.append({"job":"Builder","home":1,"remaining":15.0})
+ event_city.advance_offline(5)
+ check(event_city.remaining==15 and event_city.pending_splices[0].remaining==10 and event_city.active_phenomenon.is_empty(),"genetic instability freezes blanks but not existing splices")
+ event_city.advance_offline(1)
+ check(event_city.remaining==14,"blank generation resumes from previous timer")
+ event_city._add("Construction Office",Vector2i(4,4),3,false)
+ event_city._phenomenon_start("construction_boom");event_city.active_phenomenon.remaining=5
+ event_city.advance_offline(10)
+ check(event_city.buildings.back().remaining==15,"construction boost doubles progress only during its active duration")
+ event_city._add("Farm",Vector2i(6,4),3,true);event_city._add("Small Tree",Vector2i(0,0),3,true)
+ event_city._phenomenon_start("wildlife_migration")
+ check(event_city.start_survey("C001")=="" and event_city.survey_state()=="running","survey remains gated by valid habitat during event")
+ event_city.active_phenomenon.remaining=5;event_city.advance_offline(10)
+ check(event_city.active_survey.remaining==285,"wildlife migration doubles survey speed only until expiry")
+ event_city.phenomenon_wait=0;event_city.advance_offline(100)
+ check(event_city.active_phenomenon.is_empty() and event_city.phenomenon_wait==0,"offline never rolls a fresh phenomenon")
+ var before_roll=event_city.phenomenon_started;event_city.advance(0.25)
+ check(event_city.phenomenon_started==before_roll+1 and not event_city.active_phenomenon.is_empty() and event_city.phenomenon_wait>=1199.75,"online deadline rolls one new event and reschedules")
+ var hack=Model.new()
+ hack.phenomenon_tier=2;hack.maintenance_wait=0;hack._raise_issue(0,"fuse")
+ hack._add(Model.ENERGY_BUILDING,Vector2i(5,2),2,true)
+ for event_n in range(30):
+  var hack_pos=Vector2i(20+event_n*3,0)
+  hack.roads[hack_pos+Vector2i(0,-1)]=true
+  hack._add("Construction Office",hack_pos,3,true)
+  hack.buildings.back().work_left=0.0
+  hack.clones.append({"job":"Secretary","building":hack.buildings.size()-1,"home":1})
+ check(hack._cyber_targets().size()==30 and hack._phenomenon_start("cyberattack") and hack.hacked_count()>=2 and hack.hacked_count()<=3 and hack.maintenance_state(0).issue=="fuse","cyberattack scales to 30 eligible offices, excludes existing damage and includes expired shifts")
+ var hacked_idx=-1
+ for i in range(hack.buildings.size()):
+  if hack.is_hacked(i):hacked_idx=i;break
+ check(hacked_idx>=0 and hack.restart_work(hacked_idx)!="" and hacked_idx not in hack.energize_targets(),"hacked workplace cannot energize manually or citywide")
+ hack.start_repair(hacked_idx);hack.advance_offline(59)
+ check(hack.is_hacked(hacked_idx) and hack.restart_work(hacked_idx)!="" and hacked_idx not in hack.energize_targets(),"hacked lock lasts through the paid repair")
+ hack.advance_offline(1)
+ check(not hack.is_hacked(hacked_idx) and hack.restart_work(hacked_idx)=="","completed cyber repair unlocks energizing")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)

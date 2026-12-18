@@ -4,7 +4,7 @@ const Model=preload("res://city_model.gd")
 const VERSION=1
 const MAGIC="PGSAVE01"
 const MAX_BYTES=16*1024*1024
-const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","pending_splices","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait","gene_shards","premium_pack_count","daily_claim_count","daily_last_day","achievement_claims","energize_cooldown"]
+const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","pending_splices","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait","gene_shards","premium_pack_count","daily_claim_count","daily_last_day","achievement_claims","energize_cooldown","phenomenon_tier","phenomenon_wait","active_phenomenon"]
 var directory:String
 var generation:int=0
 var current_slot:int=-1
@@ -44,7 +44,7 @@ static func restore(state:Variant)->Model:
  if not state.has("maintenance_wait"):
   state=state.duplicate(true);state["maintenance_wait"]=Model.INCIDENT_FIRST
  # Optional additions to existing schema 1. New fields migrate without affecting balances.
- var reward_defaults={"gene_shards":0,"daily_claim_count":0,"daily_last_day":-1,"achievement_claims":{},"energize_cooldown":0.0,"pending_splices":[],"premium_pack_count":0}
+ var reward_defaults={"gene_shards":0,"daily_claim_count":0,"daily_last_day":-1,"achievement_claims":{},"energize_cooldown":0.0,"pending_splices":[],"premium_pack_count":0,"phenomenon_tier":0,"phenomenon_wait":0.0,"active_phenomenon":{}}
  for key in reward_defaults:
   if not state.has(key):
    state=state.duplicate(true);state[key]=reward_defaults[key]
@@ -53,6 +53,13 @@ static func restore(state:Variant)->Model:
  if not state.achievement_claims is Dictionary:return null
  for k in FIELDS:
   if not state.has(k):return null
+ if not _integer(state.phenomenon_tier,0,3) or not _number(state.phenomenon_wait,0,Model.PHENOMENON_MAX_WAIT) or not state.active_phenomenon is Dictionary:return null
+ var event=state.active_phenomenon
+ if state.phenomenon_tier==0 and (state.phenomenon_wait!=0 or not event.is_empty()):return null
+ if not event.is_empty():
+  if not event.get("id") is String or not Model.PHENOMENON_WEIGHTS[state.phenomenon_tier].has(event.id):return null
+  if not _number(event.get("remaining"),0,Model.PHENOMENA[event.id].seconds) or event.remaining<=0:return null
+  if not _integer(event.get("affected"),0,Model.MAX_SAVED_STRUCTURES) or (event.id=="cyberattack")!=(event.affected>0):return null
  if not _number(state.maintenance_wait,0,Model.INCIDENT_MAX_GAP) or not _number(state.energize_cooldown,0,Model.ENERGY_COOLDOWN):return null
  if not _number(state.coins) or not _integer(state.capacity,30) or not _integer(state.expansion_count) or state.capacity!=30+state.expansion_count*10:return null
  if not state.pending_splices is Array or not _integer(state.ready_count,0,3) or not _number(state.remaining,0,7200):return null
@@ -91,7 +98,7 @@ static func restore(state:Variant)->Model:
   if b.has("maintenance"):
    var issue=b.maintenance
    if not issue is Dictionary or not spec.has("issues") or b.remaining>0:return null
-   if not issue.get("issue") in spec.issues or not _integer(issue.get("workers"),1,city.workplace_slot_total(b.kind)) or not _integer(issue.get("fee")):return null
+   if (not issue.get("issue") in spec.issues and issue.get("issue")!=Model.HACKED_ISSUE) or not _integer(issue.get("workers"),1,city.workplace_slot_total(b.kind)) or not _integer(issue.get("fee")):return null
    if issue.fee!=city.repair_fee(b.kind,issue.workers) or not issue.get("paid") is bool or not _number(issue.get("remaining"),0,Model.REPAIR_SECONDS):return null
    if (issue.paid and issue.remaining<=0) or (not issue.paid and issue.remaining!=0):return null
  if used>state.capacity or not kinds.has("Town Hall") or not kinds.has("Genesis Lab"):return null

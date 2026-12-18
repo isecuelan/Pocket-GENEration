@@ -329,6 +329,23 @@ func run():
  check(restored_move.buildings[0].pos==Vector2i(4,1) and restored_move.buildings[0].work_left==204.0 and restored_move.clones[0].building==0 and restored_move.clones[1].building==0 and restored_move.maintenance_state(0)==repair_snapshot and restored_move.move_workplace(0,Vector2i(4,4),3)!="","repair lock and original position persist through reload")
  var repaired_move=move_store.load_city(8060).city
  check(repaired_move.maintenance_state(0).is_empty() and repaired_move.move_workplace(0,Vector2i(4,4),3)=="" and repaired_move.work_remaining(0)==144.0 and repaired_move.clones[0].building==0,"offline repair completion unlocks relocation without resetting timer or employment")
+ var event_save=Model.new()
+ event_save.phenomenon_tier=3;event_save._phenomenon_start("productivity");event_save.active_phenomenon.remaining=5
+ var event_store=temp_store();var original_wait=event_save.phenomenon_wait
+ check(event_store.write(event_save,meta(),9000),"active event and permanent population tier save")
+ var event_reload=event_store.load_city(9010)
+ check(event_reload.status=="loaded" and is_equal_approx(event_reload.earned,63.0) and event_reload.city.active_phenomenon.is_empty() and event_reload.city.phenomenon_tier==3 and event_reload.city.phenomenon_wait==original_wait,"offline save reload honors exact expiry and frozen next-event clock")
+ var invalid_event=Store.capture(event_save);invalid_event.active_phenomenon.remaining=301.0
+ check(Store.restore(invalid_event)==null,"invalid event duration rejected")
+ var old_event=Store.capture(Model.new())
+ for key in ["phenomenon_tier","phenomenon_wait","active_phenomenon"]:old_event.erase(key)
+ check(Store.restore(old_event)!=null and Store.restore(old_event).phenomenon_tier==0,"legacy saves migrate with no phenomenon")
+ var hacked_save=Model.new();hacked_save.phenomenon_tier=2;hacked_save._phenomenon_start("cyberattack")
+ hacked_save.buildings[0].work_left=0
+ var hack_store=temp_store()
+ check(hack_store.write(hacked_save,meta(),10000),"special hacked system record persists")
+ var hacked_reload=hack_store.load_city(10020).city
+ check(hacked_reload.is_hacked(0) and hacked_reload.restart_work(0)!="" and hacked_reload.active_phenomenon.is_empty(),"hacked state outlives announcement and reload")
  root.remove_child(premium_ui);premium_ui.queue_free()
  for dir in dirs:
   for name in DirAccess.get_files_at(dir):DirAccess.remove_absolute(dir.path_join(name))

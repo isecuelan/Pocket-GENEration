@@ -74,6 +74,17 @@ var workplace_slots:Array[Dictionary]=[]
 var workplace_timer:Button
 var workplace_repair_button:Button
 var maintenance_icons:Dictionary={}
+var phenomenon_icons:Dictionary={}
+var phenomenon_indicator:PanelContainer
+var phenomenon_icon:TextureRect
+var phenomenon_timer:Label
+var phenomenon_dim:ColorRect
+var phenomenon_art:TextureRect
+var phenomenon_title:Label
+var phenomenon_effect:Label
+var phenomenon_duration:Label
+var phenomenon_confirm:Button
+
 var workplace_rotate:Button
 var workplace_move:Button
 var workplace_sell:Button
@@ -201,6 +212,7 @@ var decoration_confirm:Button
 func _ready():
  texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  maintenance_icons=MaintenanceIcons.build()
+ phenomenon_icons=MaintenanceIcons.build_phenomena()
  for m in ["grass","brick","dirt","concrete"]:
   textures[m]=load("res://assets/bases/PG_base_"+m+"_1x1.png")
  for mask in Model.ROAD_FILES:
@@ -339,6 +351,57 @@ func _ui():
  _create_shuttle_tray()
  _create_tenant_detail()
  _create_vacancy_panel()
+ _create_phenomenon_ui()
+
+func _create_phenomenon_ui():
+ phenomenon_indicator=PanelContainer.new()
+ phenomenon_indicator.position=Vector2(126,146);phenomenon_indicator.size=Vector2(288,42)
+ phenomenon_indicator.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ phenomenon_indicator.add_theme_stylebox_override("panel",_style(Color("203b35"),Color("80aa8c"),8))
+ add_child(phenomenon_indicator)
+ var line=HBoxContainer.new();line.mouse_filter=Control.MOUSE_FILTER_IGNORE;phenomenon_indicator.add_child(line)
+ phenomenon_icon=TextureRect.new();phenomenon_icon.custom_minimum_size=Vector2(28,28)
+ phenomenon_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;phenomenon_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ phenomenon_icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;line.add_child(phenomenon_icon)
+ phenomenon_timer=_label(line,"",14);phenomenon_timer.size_flags_horizontal=Control.SIZE_EXPAND_FILL;phenomenon_timer.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ phenomenon_timer.clip_text=true;phenomenon_timer.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ phenomenon_indicator.hide()
+ phenomenon_dim=ColorRect.new();phenomenon_dim.color=Color(0,0,0,0.58);phenomenon_dim.size=Vector2(540,960);phenomenon_dim.z_index=30
+ phenomenon_dim.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(phenomenon_dim)
+ var panel=PanelContainer.new();panel.position=Vector2(70,280);panel.size=Vector2(400,370);panel.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("a4c49a"),12));phenomenon_dim.add_child(panel)
+ var col=VBoxContainer.new();col.add_theme_constant_override("separation",12);panel.add_child(col)
+ phenomenon_art=TextureRect.new();phenomenon_art.custom_minimum_size=Vector2(0,124);phenomenon_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;phenomenon_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;col.add_child(phenomenon_art)
+ phenomenon_title=_label(col,"",23);phenomenon_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;phenomenon_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ phenomenon_effect=_label(col,"",17);phenomenon_effect.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;phenomenon_effect.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ phenomenon_duration=_label(col,"",16,Color("f2d18a"));phenomenon_duration.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;phenomenon_duration.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ phenomenon_confirm=_button(col,"Confirm",func():phenomenon_dim.hide();_refresh_phenomenon())
+ phenomenon_dim.hide()
+
+func _show_phenomenon(event:Dictionary):
+ if event.is_empty():return
+ var id:String=event.id;var data=Model.PHENOMENA[id]
+ phenomenon_art.texture=phenomenon_icons[id]
+ phenomenon_title.text=data.title
+ phenomenon_title.modulate=Color("bde5a2") if data.buff else Color("ffbd8b")
+ phenomenon_effect.text=data.effect
+ if id=="cyberattack":phenomenon_effect.text="%d workplace(s) hacked. "%event.affected+data.effect
+ phenomenon_duration.text="Duration: Until each workplace is repaired" if id=="cyberattack" else "Duration: "+_lab_time(data.seconds)
+ phenomenon_dim.show();_refresh_phenomenon()
+
+func _refresh_phenomenon():
+ var event=city.active_phenomenon
+ var hacks=city.hacked_count()
+ var id:String=event.get("id","")
+ if id=="" and hacks>0:id="cyberattack"
+ var show=not phenomenon_dim.visible and id!=""
+ phenomenon_indicator.visible=show
+ build_hint.position.y=194 if show else 169
+ if not show:return
+ phenomenon_icon.texture=phenomenon_icons[id]
+ var data=Model.PHENOMENA[id]
+ phenomenon_timer.modulate=Color("bde5a2") if data.buff else Color("ffbd8b")
+ phenomenon_timer.text=("%d hacked · Repair required"%hacks) if id=="cyberattack" else ("%s · %s"%[data.title,_lab_time(event.remaining)])
+ phenomenon_timer.tooltip_text=data.effect
 
 func _set_build_mode(enabled:bool,prompt:String="Tap an empty tile to build"):
  build_mode=enabled
@@ -1113,7 +1176,7 @@ func _refresh_workplace():
  workplace_full_icon.tooltip_text="Civic service · no staffing" if utility else ("Fully staffed: +50%" if full else "Fill every required slot for +50%")
  workplace_full_icon.mouse_filter=Control.MOUSE_FILTER_STOP
  var left=city.work_remaining(selected)
- var can_restart=left<=0 and city.workplace_income(selected,true)>0
+ var can_restart=left<=0 and city.workplace_income(selected,true)>0 and not city.is_hacked(selected)
  workplace_timer.text=("Construction: %ds"%ceili(b.remaining)) if b.remaining>0 else ("Tap to restart work" if can_restart else "Work time "+_work_time(left))
  if utility and b.remaining<=0:
   if b.kind==Model.ENERGY_BUILDING:
@@ -1121,7 +1184,7 @@ func _refresh_workplace():
    can_restart=city.energize_error()==""
    workplace_timer.text="Energize all · %d workplaces"%targets.size() if city.energize_cooldown<=0 else "Cooldown · "+_work_time(city.energize_cooldown)
    if targets.is_empty() and city.energize_cooldown<=0:workplace_timer.text="All staffed workplaces energized"
-   workplace_timer.tooltip_text="Refills staffed workplaces including damaged ones. Maintenance earnings remain reduced."
+   workplace_timer.tooltip_text="Refills staffed workplaces including ordinary damage; hacked systems must be repaired first."
   else:workplace_timer.text="Name customization unlocked"
  workplace_timer.disabled=not can_restart
  if b.remaining>0:
@@ -1130,7 +1193,10 @@ func _refresh_workplace():
  _refresh_repair()
  var lock=city.workplace_issue_error(selected)
  var locked=lock!=""
- if not utility:workplace_timer.tooltip_text=("Energize at %d%% income; repair separately."%roundi(100*city.maintenance_factor(selected))) if locked else ""
+ if city.is_hacked(selected):
+  workplace_timer.tooltip_text="Repair hacked system before energizing."
+  if left<=0:workplace_timer.text="Hacked · Repair required"
+ elif not utility:workplace_timer.tooltip_text=("Energize at %d%% income; repair separately."%roundi(100*city.maintenance_factor(selected))) if locked else ""
  workplace_rotate.disabled=b.remaining>0 or locked
  workplace_rotate.tooltip_text=lock
  workplace_move.disabled=locked
@@ -1831,7 +1897,7 @@ func _lab_time(seconds:float)->String:
  return "%d:%02d:%02d"%[total/3600,(total%3600)/60,total%60] if total>=3600 else "%02d:%02d"%[total/60,total%60]
 
 func _lab_map_label()->String:
- return "Genesis Lab · %d/3 ready"%city.ready_count+(" · %d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "")
+ return "Genesis Lab · %d/3 ready"%city.ready_count+(" · %d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "")+(" · Paused" if city.phenomenon_is("genetic_instability") else "")
 
 func _refresh_lab():
  if sheet_kind=="lab":
@@ -1840,7 +1906,7 @@ func _refresh_lab():
    var splicing=i>=city.ready_count and i<city.lab_occupied()
    var growing=i==city.lab_occupied()
    var capsule=lab_capsules[i]
-   capsule.text="Ready" if ready else ("Splicing\n"+_lab_time(city.pending_splices[i-city.ready_count].remaining) if splicing else ("Growing\n"+_lab_time(city.remaining) if growing else "Empty"))
+   capsule.text="Ready" if ready else ("Splicing\n"+_lab_time(city.pending_splices[i-city.ready_count].remaining) if splicing else (("Paused\n" if city.phenomenon_is("genetic_instability") else "Growing\n")+_lab_time(city.remaining) if growing else "Empty"))
    capsule.disabled=not ready and not splicing
    capsule.tooltip_text="Finish for %d Gene Shard(s)"%city.shard_skip_cost(city.pending_splices[i-city.ready_count].remaining) if splicing else ""
    capsule.modulate=Color("bde5a2") if ready else Color("f2d18a") if splicing else Color("83e1eb") if growing else Color("919e96")
@@ -1972,6 +2038,7 @@ func _format(n:int)->String:
 func _process(delta):
  if suspended:return
  var maintenance_before=city.maintenance_revision
+ var phenomenon_before=city.phenomenon_revision;var started_before=city.phenomenon_started
  var clones_before=city.clones.size();var known_before=city.known.size()
  city.advance(delta*speed);city.advance_energize(delta);tick+=delta
  if city.clones.size()>clones_before:
@@ -1982,12 +2049,14 @@ func _process(delta):
   if sheet_kind=="gallery" and gallery_view=="Professions":
    if gallery_profession_detail_id!="":_gallery_profession_detail(gallery_profession_detail_id)
    else:_gallery_render()
- if city.maintenance_revision!=maintenance_before:_save_now()
+ if city.phenomenon_started!=started_before:_show_phenomenon(city.latest_phenomenon_event)
+ if city.maintenance_revision!=maintenance_before or city.phenomenon_revision!=phenomenon_before:_save_now()
  save_elapsed+=delta
  if persistence_enabled and save_elapsed>=5.0 and not saves.blocked:
   if not _save_now():toast.text=save_warning
  if tick>=0.2:tick=0;_refresh();queue_redraw()
 func _refresh():
+ _refresh_phenomenon()
  shards_label.text="Shards  "+_format(city.gene_shards)
  professions_label.text="Professions  %d/60"%city.known.size()
  coins_label.text="Coins  "+_format(floori(city.coins))
@@ -2128,7 +2197,7 @@ func _draw():
   if city.is_decoration(i):label+=" · +%d"%Model.SPECS[b.kind].happiness
   elif b.kind=="Genesis Lab":label=_lab_map_label()
   elif city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
-  elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=" · Tap to work"
+  elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=(" · Hacked" if city.is_hacked(i) else " · Tap to work")
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
@@ -2199,11 +2268,12 @@ func _map_click(pos:Vector2):
   return
  var i=city.building_at(p)
  if i>=0:
-  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:city.restart_work(i);_save_now()
+  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0 and not city.is_hacked(i):city.restart_work(i);_save_now()
   _open_workplace(i)
  elif city.roads.has(p):_open_road(p)
 
 func _unhandled_input(event):
+ if phenomenon_dim.visible:return
  # Mouse and single-finger touch (Godot mouse emulation) share the gesture path.
  if event is InputEventMouseButton:
   if event.button_index==MOUSE_BUTTON_WHEEL_UP and event.pressed:_zoom_at(1.12,event.position);return

@@ -634,7 +634,7 @@ func run():
   var pixels=ui.maintenance_icons[key].get_image().get_data().hex_encode()
   if patterns.has(pixels):valid_icons=false
   patterns[pixels]=true
- check(valid_icons and patterns.size()==22,"22 distinct pixel issue icons cover every configured issue")
+ check(valid_icons and patterns.size()==23,"23 distinct pixel issue icons cover every configured issue")
  ui.city._raise_issue(0,"Plumbing");ui._refresh()
  check(ui._maintenance_badge_rect(0).size.x==36 and ui._maintenance_badge_rect(1).size==Vector2.ZERO,"only affected structure has a badge above map")
  ui._map_click(ui._maintenance_badge_rect(0).get_center());await process_frame
@@ -771,5 +771,27 @@ func run():
  check(ui.city.buildings[0].pos==Vector2i(4,1) and ui.relocating_workplace==0,"stale confirm cannot move damaged structure")
  ui.cancel_button.pressed.emit()
  check(ui.sheet_kind=="workplace" and ui.workplace_repair_button.visible and ui.workplace_move.disabled,"cancel returns to damaged workplace for repair")
+ ui._close_sheet();ui.city=load("res://city_model.gd").new();ui.speed=1
+ ui.city.phenomenon_tier=2;ui.city.phenomenon_wait=0
+ ui._process(0.25)
+ check(ui.phenomenon_dim.visible and ui.phenomenon_art.texture!=null and ui.phenomenon_title.text!="" and ui.phenomenon_effect.text!="" and ui.phenomenon_duration.text.begins_with("Duration:"),"online phenomenon opens art, title, effect, duration and confirmation")
+ check(not ui.phenomenon_indicator.visible,"indicator waits for announcement confirmation")
+ ui.set_process(false);await process_frame;await process_frame
+ check(ui.phenomenon_confirm.get_global_rect().end.y<=960 and ui.phenomenon_confirm.get_global_rect().position.x>=0 and ui.phenomenon_confirm.get_global_rect().end.x<=540,"phenomenon confirmation fits portrait viewport")
+ var event_timer=ui.city.active_phenomenon.remaining
+ ui.phenomenon_confirm.pressed.emit()
+ check(not ui.phenomenon_dim.visible and ui.phenomenon_indicator.visible and ui.city.active_phenomenon.remaining==event_timer,"confirm reveals icon/timer without resetting event")
+ check(ui.phenomenon_indicator.get_global_rect().position.x>=72 and ui.phenomenon_indicator.get_global_rect().end.x<=480 and ui.phenomenon_indicator.position.y>ui.header.position.y+ui.header.size.y,"indicator centered below header without covering side shortcuts")
+ ui.city.active_phenomenon.clear();ui.city.phenomenon_tier=2;ui.city._phenomenon_start("genetic_instability")
+ ui._open_lab(2);ui._refresh()
+ check(ui.lab_capsules[0].text.begins_with("Paused") and ui.phenomenon_timer.text.contains("Genetic Instability"),"genesis capsule and header indicate frozen production")
+ ui.city.active_phenomenon.clear();ui.city._phenomenon_start("cyberattack")
+ ui.city.buildings[0].work_left=0;ui._open_workplace(0)
+ check(ui.workplace_timer.disabled and ui.workplace_timer.text.contains("Hacked") and ui.workplace_repair_button.icon==ui.maintenance_icons["hacked system"],"hacked workplace shows unique badge and disabled energize")
+ ui.city.advance_offline(10);ui._refresh()
+ check(ui.phenomenon_indicator.visible and ui.phenomenon_timer.text.contains("hacked"),"persistent cyber indicator after announcement window")
+ ui.city.start_repair(0);ui.city.advance_offline(60);ui._refresh()
+ check(not ui.phenomenon_indicator.visible and not ui.workplace_timer.disabled,"completed cyber repair removes indicator and unlocks energize")
+ ui.set_process(true)
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)

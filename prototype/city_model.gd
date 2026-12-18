@@ -33,6 +33,21 @@ const INCIDENT_FIRST=600.0
 # Strictly greater than half the 900s window: no three incidents in any rolling 15 minutes.
 const INCIDENT_MIN_GAP=451.0
 const INCIDENT_MAX_GAP=900.0
+const PHENOMENON_MIN_WAIT=1200.0
+const PHENOMENON_MAX_WAIT=2400.0
+const HACKED_ISSUE="Hacked system"
+# Cyberattack is instantaneous; its 10-second announcement is not the repair duration.
+const PHENOMENA={
+ "productivity":{"title":"Productivity Surge","effect":"+1 coin/sec per employed clone","seconds":300.0,"buff":true},
+ "genetic_acceleration":{"title":"Genetic Acceleration","effect":"Clone production and splicing 50% faster","seconds":300.0,"buff":true},
+ "construction_boom":{"title":"Construction Boom","effect":"Construction progresses twice as fast","seconds":300.0,"buff":true},
+ "wildlife_migration":{"title":"Wildlife Migration","effect":"Wildlife surveys progress twice as fast","seconds":600.0,"buff":true},
+ "recession":{"title":"Economic Recession","effect":"−1 coin/sec per employed clone","seconds":600.0,"buff":false},
+ "energy_shortage":{"title":"Energy Shortage","effect":"Work timers drain 50% faster","seconds":300.0,"buff":false},
+ "genetic_instability":{"title":"Genetic Instability","effect":"Blank clone production paused; splicing continues","seconds":300.0,"buff":false},
+ "cyberattack":{"title":"Cyberattack","effect":"Hacked workplaces cannot energize until repaired","seconds":10.0,"buff":false}
+}
+const PHENOMENON_WEIGHTS=[{},{"productivity":20,"genetic_acceleration":15,"construction_boom":15,"wildlife_migration":10},{"productivity":20,"genetic_acceleration":15,"construction_boom":15,"wildlife_migration":10,"recession":15,"energy_shortage":10,"genetic_instability":10,"cyberattack":5},{"productivity":17,"genetic_acceleration":12,"construction_boom":12,"wildlife_migration":9,"recession":18,"energy_shortage":13,"genetic_instability":13,"cyberattack":6}]
 const FIRST_NAMES=["Ari","Alex","Amara","Asa","Ava","Bea","Cai","Cora","Dara","Eli","Emi","Ira","Isla","Jules","Kai","Lina","Luca","Mika","Mira","Niko","Nova","Ren","Rin","Sam","Tala","Theo","Yara","Zia"]
 const LAST_NAMES=["Aster","Bello","Cedar","Cruz","Dawn","Eden","Ferrer","Flores","Gale","Hart","Ito","Jade","Kim","Lane","Lin","Lopez","Mori","Nova","Ortega","Reed","Rivera","Santos","Sol","Stone","Uy","Vale","Wren","Yu"]
 const BASIC_UPGRADE_COSTS=[3000,6000,12000,24000,48000,96000,192000] # provisional documented balance values
@@ -73,13 +88,21 @@ var energize_cooldown:float=0.0
 var maintenance_wait:float=INCIDENT_FIRST
 var maintenance_revision:int=0 # transient UI checkpoint signal
 var maintenance_rng=RandomNumberGenerator.new()
+var phenomenon_rng=RandomNumberGenerator.new()
+var phenomenon_tier:int=0
+var phenomenon_wait:float=0.0
+var active_phenomenon:Dictionary={}
+var phenomenon_revision:int=0
+var phenomenon_started:int=0
+var latest_phenomenon_event:Dictionary={}
+
 var ready_count:int = 0
 var remaining:float = 30.0
 var roads_unlocked:bool = false
 var expansion_count:int = 0
 
 func _init():
- name_rng.randomize();maintenance_rng.randomize();pack_rng.randomize()
+ name_rng.randomize();maintenance_rng.randomize();pack_rng.randomize();phenomenon_rng.randomize()
  profession_categories=JSON.parse_string(FileAccess.get_file_as_string("res://data/profession_categories.json"))
  var rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/recipes.json"))
  for r in rows:
@@ -616,6 +639,100 @@ func workplace_issue_error(i:int)->String:
  if issue.is_empty():return ""
  return "Wait for the repair to finish." if issue.paid else "Repair the workplace first."
 
+func is_hacked(i:int)->bool:
+ return maintenance_state(i).get("issue","")==HACKED_ISSUE
+
+func hacked_count()->int:
+ var count=0
+ for b in buildings:
+  if b.get("maintenance",{}).get("issue","")==HACKED_ISSUE:count+=1
+ return count
+
+func _cyber_targets()->Array[int]:
+ var result:Array[int]=[]
+ for i in range(buildings.size()):
+  var b=buildings[i]
+  if SPECS[b.kind].has("issues") and b.remaining<=0 and maintenance_state(i).is_empty() and workplace_income(i,true,true)>0:result.append(i)
+ return result
+
+func _start_cyberattack()->int:
+ var targets=_cyber_targets()
+ if targets.is_empty():return 0
+ var count=phenomenon_rng.randi_range(maxi(1,roundi(targets.size()/15.0)),maxi(1,roundi(targets.size()/10.0)))
+ for n in range(count):
+  var pick=phenomenon_rng.randi_range(0,targets.size()-1)
+  var i=targets[pick];targets.remove_at(pick)
+  var b=buildings[i];var workers=0
+  for job in SPECS[b.kind].slots:workers+=slot_count(i,job)
+  b.maintenance={"issue":HACKED_ISSUE,"workers":workers,"fee":repair_fee(b.kind,workers),"paid":false,"remaining":0.0}
+ maintenance_revision+=1
+ return count
+
+func _sync_phenomenon_tier():
+ var pop=clones.size()
+ var tier=3 if pop>=100 else (2 if pop>=25 else (1 if pop>=10 else 0))
+ if tier<=phenomenon_tier:return
+ if phenomenon_tier==0:phenomenon_wait=phenomenon_rng.randf_range(PHENOMENON_MIN_WAIT,PHENOMENON_MAX_WAIT)
+ phenomenon_tier=tier
+ phenomenon_revision+=1
+
+func phenomenon_weights()->Dictionary:
+ return PHENOMENON_WEIGHTS[phenomenon_tier].duplicate()
+
+func phenomenon_is(id:String)->bool:
+ return active_phenomenon.get("id","")==id
+
+func _phenomenon_start(id:String)->bool:
+ if not active_phenomenon.is_empty() or not PHENOMENA.has(id) or not phenomenon_weights().has(id):return false
+ var affected=0
+ if id=="cyberattack":
+  affected=_start_cyberattack()
+  if affected==0:return false
+ active_phenomenon={"id":id,"remaining":PHENOMENA[id].seconds,"affected":affected}
+ latest_phenomenon_event=active_phenomenon.duplicate(true)
+ phenomenon_wait=phenomenon_rng.randf_range(PHENOMENON_MIN_WAIT,PHENOMENON_MAX_WAIT)
+ phenomenon_started+=1;phenomenon_revision+=1
+ return true
+
+func _roll_phenomenon():
+ if phenomenon_tier==0 or phenomenon_wait>0 or not active_phenomenon.is_empty():return
+ var weights=phenomenon_weights()
+ if _cyber_targets().is_empty():weights.erase("cyberattack")
+ var sum=0
+ for value in weights.values():sum+=value
+ if sum<=0:return
+ var roll=phenomenon_rng.randi_range(1,sum)
+ for id in weights:
+  roll-=weights[id]
+  if roll<=0:
+   _phenomenon_start(id)
+   return
+
+func _phenomenon_boundary(step:float,online:bool)->float:
+ if not active_phenomenon.is_empty():step=minf(step,active_phenomenon.remaining)
+ if online and phenomenon_tier>0 and phenomenon_wait>0:step=minf(step,phenomenon_wait)
+ return step
+
+func _advance_phenomenon(step:float,online:bool):
+ if online and phenomenon_tier>0:phenomenon_wait=maxf(0.0,phenomenon_wait-step)
+ if not active_phenomenon.is_empty():
+  active_phenomenon.remaining=maxf(0.0,active_phenomenon.remaining-step)
+  if active_phenomenon.remaining<=0:
+   active_phenomenon.clear()
+   phenomenon_revision+=1
+
+func _gene_speed()->float:
+ return 1.5 if phenomenon_is("genetic_acceleration") else 1.0
+
+func _construction_speed()->float:
+ return 2.0 if phenomenon_is("construction_boom") else 1.0
+
+func _survey_speed()->float:
+ return 2.0 if phenomenon_is("wildlife_migration") else 1.0
+
+func _work_drain()->float:
+ return 1.5 if phenomenon_is("energy_shortage") else 1.0
+
 func maintenance_factor(i:int)->float:
  var issue=maintenance_state(i)
  return 1.0 if issue.is_empty() else (REPAIRING_RATE if issue.paid else UNREPAIRED_RATE)
@@ -709,6 +826,9 @@ func tenant_earnings(j:int,multiplier:float=-1.0,ignore_timer:bool=false,ignore_
  result.housing=float(housing_bonus(c))
  var factor=workplace_multiplier(i) if multiplier<0 else multiplier
  result.full_staff=(result.base+result.housing)*(factor-1.0)
+ if not ignore_maintenance:
+  if phenomenon_is("productivity"):result.base+=1.0
+  elif phenomenon_is("recession"):result.base=maxf(0.0,result.base-1.0)
  var health=1.0 if ignore_maintenance else maintenance_factor(i)
  result.base*=health;result.housing*=health;result.full_staff*=health
  result.total=result.base+result.housing+result.full_staff
@@ -743,7 +863,7 @@ func energize_targets()->Array[int]:
  var targets:Array[int]=[]
  for i in range(buildings.size()):
   var b=buildings[i]
-  if workplace_income(i,true,true)>0 and work_remaining(i)<float(WORK_SECONDS.get(b.kind,3600)):
+  if not is_hacked(i) and workplace_income(i,true,true)>0 and work_remaining(i)<float(WORK_SECONDS.get(b.kind,3600)):
    targets.append(i)
  return targets
 
@@ -766,7 +886,8 @@ func advance_energize(seconds:float)->void:
 
 func restart_work(i:int)->String:
  if i<0 or i>=buildings.size() or SPECS[buildings[i].kind].slots.is_empty():return "Select a workplace."
- # Energizing is the maintenance-lock exception; actual earnings stay reduced.
+ # Energizing is the maintenance-lock exception except for hacked systems.
+ if is_hacked(i):return "Repair hacked system before energizing."
  if work_remaining(i)>0:return "Work session still active."
  if workplace_income(i,true)<=0:return "Assign workers and connect the building first."
  buildings[i].work_left=float(WORK_SECONDS.get(buildings[i].kind,3600))
@@ -774,14 +895,15 @@ func restart_work(i:int)->String:
 
 func _earn_for(seconds:float,factor:float)->float:
  var earned=0.0
+ var drain=_work_drain()
  for i in range(buildings.size()):
   var left=work_remaining(i)
   if left<=0:continue
   var rate=workplace_income(i)
   if rate<=0:continue
-  var active=minf(seconds,left)
+  var active=minf(seconds,left/drain)
   earned+=rate*active*factor
-  buildings[i].work_left=maxf(0.0,left-active)
+  buildings[i].work_left=maxf(0.0,left-active*drain)
  coins+=earned
  return earned
 
@@ -794,14 +916,11 @@ func advance_offline(elapsed:float)->float:
  while left>0.0:
   var step=left
   for b in buildings:
-   if b.remaining>0:step=minf(step,b.remaining)
-  step=_splice_boundary(_repair_boundary(step))
+   if b.remaining>0:step=minf(step,b.remaining/_construction_speed())
+  step=_phenomenon_boundary(_splice_boundary(_repair_boundary(step)),false)
   earned+=_earn_for(step,OFFLINE_RATE)
-  advance_survey(step)
-  _advance_construction(step)
-  _advance_blanks(step)
-  _advance_splices(step)
-  _advance_repairs(step)
+  _advance_simulation_timers(step)
+  _advance_phenomenon(step,false)
   left-=step
  return earned
 
@@ -1063,7 +1182,7 @@ func splice(a:String,b:String)->String:
 
 func _splice_boundary(step:float)->float:
  for splice_job in pending_splices:
-  step=minf(step,splice_job.remaining)
+  step=minf(step,splice_job.remaining/_gene_speed())
  return step
 
 func _advance_splices(step:float):
@@ -1080,20 +1199,30 @@ func _complete_splice(i:int):
  known[task.job]=true
  clones.append({"job":task.job,"building":-1,"home":task.home,"name":random_tenant_name()})
  pending_splices.remove_at(i)
+ _sync_phenomenon_tier()
+
+func _advance_simulation_timers(step:float):
+ advance_survey(step*_survey_speed())
+ _advance_construction(step*_construction_speed())
+ if not phenomenon_is("genetic_instability"):_advance_blanks(step*_gene_speed())
+ _advance_splices(step*_gene_speed())
+ _advance_repairs(step)
 
 func advance(delta:float)->void:
- # Tiny fixed slices preserve construction-completion income boundaries.
+ # Tiny slices preserve online boundaries. Phenomena split at their exact expiry.
+ _sync_phenomenon_tier()
  while delta>0.00001:
   if maintenance_wait<=0:_roll_incident()
-  var step:float=_splice_boundary(_repair_boundary(minf(minf(delta,0.25),maintenance_wait)))
+  _roll_phenomenon()
+  var step:float=_phenomenon_boundary(_splice_boundary(_repair_boundary(minf(minf(delta,0.25),maintenance_wait))),true)
+  for b in buildings:
+   if b.remaining>0:step=minf(step,b.remaining/_construction_speed())
   _earn_for(step,1.0)
-  advance_survey(step)
-  _advance_construction(step)
-  _advance_blanks(step)
-  _advance_splices(step)
-  _advance_repairs(step)
+  _advance_simulation_timers(step)
+  _advance_phenomenon(step,true)
   maintenance_wait=maxf(0.0,maintenance_wait-step)
   if maintenance_wait<=0:_roll_incident()
+  _roll_phenomenon()
   delta-=step
 
 func expansion_base_price()->int:
