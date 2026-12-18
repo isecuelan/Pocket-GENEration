@@ -108,11 +108,13 @@ var house_move_button:Button
 var house_shuttle_button:Button
 var shuttle_tray:PanelContainer
 var shuttle_tray_title:Label
-var shuttle_slots:HBoxContainer
+var shuttle_slots:VBoxContainer
 var shuttle_seats:Array[Button]=[]
 var shuttle_close_button:Button
 var shuttle_tween:Tween
-const SHUTTLE_REST=Vector2(180,120)
+const SHUTTLE_REST=Vector2(408,238)
+const SHUTTLE_WIDTH=128.0
+const HOUSE_WITH_SHUTTLE_X=4.0
 const HOUSE_POPUP_SIZE=Vector2(400,560)
 const HOUSE_POPUP_POSITION=Vector2(70,240)
 var tenant_icon:ImageTexture
@@ -228,12 +230,12 @@ func _button(parent:Node,t:String,cb:Callable)->Button:
  b.pressed.connect(cb);parent.add_child(b);return b
 
 func _icon_texture(kind:String)->ImageTexture:
- var paths={"shop":"<path d='M3 10l2-6h14l2 6M4 10v10h16V10M9 20v-6h6v6M3 10h18' />", "daily":"<rect x='3' y='8' width='18' height='12' rx='2'/><path d='M12 8v12M3 12h18M12 8C3 8 5 1 9 4l3 4c0 0 3-8 6-4 2 3-2 4-6 4' />", "gallery":"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M6 16l4-5 3 4 3-3 3 4M8 8h1'/>", "build":"<path d='M14 6l4-4 4 4-4 4M14 6l-4-2-5 5 4 4 3-3m3 1L5 22l-3-3 10-11'/>"}
+ var paths={"shop":"<path d='M3 10l2-6h14l2 6M4 10v10h16V10M9 20v-6h6v6M3 10h18' />", "daily":"<rect x='3' y='8' width='18' height='12' rx='2'/><path d='M12 8v12M3 12h18M12 8C3 8 5 1 9 4l3 4c0 0 3-8 6-4 2 3-2 4-6 4' />", "gallery":"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M6 16l4-5 3 4 3-3 3 4M8 8h1'/>", "build":"<path d='M14 6l4-4 4 4-4 4M14 6l-4-2-5 5 4 4 3-3m3 1L5 22l-3-3 10-11'/>", "shuttle":"<rect x='4' y='3' width='16' height='16' rx='3'/><path d='M4 12h16M7 19v2m10-2v2M7 15h1m8 0h1M8 7h8'/>"}
  var im=Image.new();im.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#bfe6d4' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'>"+paths[kind]+"</svg>")
  return ImageTexture.create_from_image(im)
 
 # Direct map-overlay buttons: no parent panel, fill, border, or button background.
-func _shortcut(t:String,kind:String,x:float)->Button:
+func _shortcut(t:String,kind:String,x:float,y:float)->Button:
  var b=Button.new();b.icon=_icon_texture(kind);b.accessibility_name=t
  b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
  b.flat=true;b.custom_minimum_size=Vector2(44,44)
@@ -246,9 +248,10 @@ func _shortcut(t:String,kind:String,x:float)->Button:
   b.add_theme_stylebox_override(state,empty)
  if kind=="build":
   b.toggle_mode=true;b.pressed.connect(_toggle_build_mode)
+ elif kind=="shuttle":b.pressed.connect(_open_shuttle)
  else:b.pressed.connect(func():_open_quick(t))
  add_child(b)
- b.position=Vector2(x,124);b.size=b.get_combined_minimum_size()
+ b.position=Vector2(x,y);b.size=b.get_combined_minimum_size()
  return b
 
 func _filled_icon(path:String)->ImageTexture:
@@ -273,20 +276,20 @@ func _ui():
  var row2=HBoxContainer.new();row2.custom_minimum_size.y=36;hv.add_child(row2)
  happiness_label=_label(row2,"",17,Color("bde5a2"));happiness_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  tiles_button=_button(row2,"",_open_expansion);tiles_button.custom_minimum_size=Vector2(175,36)
- shop_button=_shortcut("Shop","shop",12)
- daily_button=_shortcut("Daily rewards","daily",62)
- gallery_button=_shortcut("Gallery","gallery",112)
- build_button=_shortcut("Build","build",162)
+ shop_button=_shortcut("Shop","shop",12,124)
+ daily_button=_shortcut("Daily rewards","daily",12,174)
+ build_button=_shortcut("Build","build",12,224)
+ gallery_button=_shortcut("Gallery","gallery",12,274)
+ shuttle_button=_shortcut("Shuttle","shuttle",484,124)
  build_hint=_label(self,"Tap an empty tile to build",16,Color("f2d18a"))
- build_hint.position=Vector2(114,252);build_hint.size=Vector2(312,28)
+ build_hint.position=Vector2(114,169);build_hint.size=Vector2(312,28)
  build_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  build_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE;build_hint.hide()
  var controls=HBoxContainer.new();controls.position=Vector2(420,184);add_child(controls)
  _button(controls,"−",func():_zoom_at(0.85,Vector2(270,450)))
  _button(controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
- var status=HBoxContainer.new();status.position=Vector2(12,177);status.size.x=350;add_child(status)
+ var status=HBoxContainer.new();status.position=Vector2(70,124);status.size.x=390;add_child(status)
  ready_label=_label(status,"",15,Color("afd8c5"))
- shuttle_button=_button(self,"Shuttle 0/6",_open_shuttle);shuttle_button.position=Vector2(12,207);shuttle_button.size=Vector2(150,42)
  sheet=PanelContainer.new();sheet.position=Vector2(8,597);sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
  var layout=VBoxContainer.new();layout.add_theme_constant_override("separation",4);sheet.add_child(layout)
  normal_sheet_header=HBoxContainer.new();layout.add_child(normal_sheet_header)
@@ -763,20 +766,25 @@ func _create_shuttle_tray():
  shuttle_tray.add_theme_stylebox_override("panel",style);add_child(shuttle_tray)
  var col=VBoxContainer.new();col.add_theme_constant_override("separation",3);shuttle_tray.add_child(col)
  var row=HBoxContainer.new();col.add_child(row)
- shuttle_tray_title=_label(row,"Shuttle",16);shuttle_tray_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ shuttle_tray_title=_label(row,"Shuttle",12);shuttle_tray_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  shuttle_close_button=_house_icon(row,"Close shuttle","<path d='M6 6l12 12M18 6L6 18'/>",_close_shuttle_tray)
- shuttle_slots=HBoxContainer.new();shuttle_slots.add_theme_constant_override("separation",4);col.add_child(shuttle_slots)
- _label(col,"Tap passenger to choose home · drag to vacant bed",11,Color("afd8c5"))
- shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.size=Vector2(352,104);shuttle_tray.hide()
+ shuttle_slots=VBoxContainer.new();shuttle_slots.add_theme_constant_override("separation",4);col.add_child(shuttle_slots)
+ var hint=_label(col,"Tap for a home. Drag to a vacant bed.",11,Color("afd8c5"))
+ hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.size=Vector2(SHUTTLE_WIDTH,414);shuttle_tray.hide()
 
 func _open_shuttle():
- if mode=="Move tenant" or build_mode:_close_sheet()
+ if shuttle_tray.visible:_close_shuttle_tray();return
+ if mode=="Move tenant" or build_mode or (sheet.visible and sheet_kind!="residential"):_close_sheet()
  _show_shuttle_tray()
 
 func _show_shuttle_tray():
  if not is_instance_valid(shuttle_tray):return
  _refresh_shuttle_seats()
+ shuttle_tray.size=Vector2(SHUTTLE_WIDTH,414)
+ shuttle_tray.set_deferred("size",Vector2(SHUTTLE_WIDTH,414))
  if shuttle_tray.visible:return
+ if sheet_kind=="residential" and sheet.visible:sheet.position.x=HOUSE_WITH_SHUTTLE_X
  if is_instance_valid(shuttle_tween):shuttle_tween.kill()
  shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.show()
  shuttle_tween=create_tween();shuttle_tween.tween_property(shuttle_tray,"position",SHUTTLE_REST,0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -784,6 +792,7 @@ func _show_shuttle_tray():
 func _close_shuttle_tray():
  if not is_instance_valid(shuttle_tray):return
  if is_instance_valid(shuttle_tween):shuttle_tween.kill()
+ if shuttle_tray.visible and sheet_kind=="residential" and sheet.visible:sheet.position.x=HOUSE_POPUP_POSITION.x
  shuttle_tray.hide();shuttle_tray.position=Vector2(540,SHUTTLE_REST.y)
 
 func _refresh_shuttle_seats():
@@ -796,13 +805,14 @@ func _refresh_shuttle_seats():
   var j:int=city.shuttle_occupant(n)
   var b=_button(shuttle_slots,"",func():
    if j>=0:_begin_map_transfer(j))
-  b.custom_minimum_size=Vector2(50,44);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.clip_text=true
+  b.custom_minimum_size=Vector2(0,50);b.size_flags_horizontal=Control.SIZE_EXPAND_FILL;b.clip_text=true
   b.add_theme_font_size_override("font_size",11)
   for state in ["normal","hover","pressed","disabled"]:
    var st=_style(Color("263d33") if j>=0 else Color("172d28"),Color("668472"))
    st.content_margin_left=2;st.content_margin_right=2;st.content_margin_top=2;st.content_margin_bottom=2
    b.add_theme_stylebox_override(state,st)
   b.text=city.clones[j].job if j>=0 else "+"
+  b.tooltip_text=city.tenant_name(j)+" · "+city.clones[j].job if j>=0 else "Vacant shuttle seat"
   b.accessibility_name=city.clones[j].job+" — choose house" if j>=0 else "Vacant shuttle seat"
   b.set_drag_forwarding(_drag_shuttle_passenger.bind(n,b),_can_drop_tenant.bind(n),_drop_tenant.bind(n))
   shuttle_seats.append(b)
@@ -1790,7 +1800,8 @@ func _refresh():
  happiness_label.tooltip_text="Placed happiness: %d · Discount: %.2f%%"%[city.placed_happiness(),city.happiness_discount()*100]
  tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
  ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else ("%d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "%ds"%ceili(city.remaining))]
- shuttle_button.text="Shuttle %d/%d"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
+ shuttle_button.accessibility_name="Shuttle %d/%d passengers"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
+ shuttle_button.modulate=Color("ffe19c") if not city.shuttle_passengers().is_empty() else Color.WHITE
  if is_instance_valid(tenant_detail) and tenant_detail.visible:_refresh_tenant_detail()
  if is_instance_valid(vacancy_panel) and vacancy_panel.visible:_refresh_vacancies()
  if sheet_kind=="build":_refresh_build_cards()

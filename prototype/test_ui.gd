@@ -35,8 +35,14 @@ func run():
   for state in ["normal","hover","pressed","hover_pressed","disabled","focus"]:
    flat=flat and b.get_theme_stylebox(state) is StyleBoxEmpty
  check(flat,"shortcuts have no container, background or border in any state")
- check(ui.shop_button.position.x==12 and shortcuts.all(func(b):return b.position.y==124) and ui.shop_button.position.x+ui.shop_button.size.x<ui.daily_button.position.x and ui.daily_button.position.x+ui.daily_button.size.x<ui.gallery_button.position.x and ui.gallery_button.position.x+ui.gallery_button.size.x<ui.build_button.position.x,"four shortcuts form a horizontal top-left row")
+ check(shortcuts.all(func(b):return b.position.x==12) and ui.shop_button.position.y+ui.shop_button.size.y<ui.daily_button.position.y and ui.daily_button.position.y+ui.daily_button.size.y<ui.build_button.position.y and ui.build_button.position.y+ui.build_button.size.y<ui.gallery_button.position.y,"four shortcuts form a vertical left-side column")
  check(shortcuts.all(func(b):return not ui.ready_label.get_global_rect().intersects(b.get_global_rect()) and not ui.shuttle_button.get_global_rect().intersects(b.get_global_rect())),"status and shuttle do not overlap shortcuts")
+ check(ui.shuttle_button.icon!=null and ui.shuttle_button.text.is_empty() and ui.shuttle_button.position.x>=480 and ui.shuttle_button.position.y==124 and ui.shuttle_button.size.x>=44,"icon-only shuttle in top-right below header")
+ check(not ui.shuttle_tray.visible,"shuttle starts closed")
+ ui.shuttle_button.pressed.emit()
+ check(ui.shuttle_tray.visible and ui.shuttle_tray.position.x>=540,"shuttle icon opens from offscreen right")
+ ui.shuttle_button.pressed.emit()
+ check(not ui.shuttle_tray.visible,"top-right icon closes shuttle again")
  check(not ui.build_mode and not ui.build_hint.visible and not ui.build_button.button_pressed,"normal mode starts without grid or hint")
  ui._map_click(ui.center(Vector2i(0,2)))
  check(not ui.sheet.visible,"normal mode empty tile tap does not open build")
@@ -182,7 +188,8 @@ func run():
  ui.house_shuttle_button.pressed.emit()
  check(ui.sheet_kind=="residential" and ui.sheet.visible and ui.shuttle_tray.visible and ui.shuttle_seats.size()==6,"shuttle slides in without closing tenant grid")
  await create_timer(0.3).timeout
- check(ui.shuttle_tray.position.is_equal_approx(ui.SHUTTLE_REST) and ui.shuttle_tray.get_global_rect().end.x<=540 and ui.shuttle_tray.get_global_rect().end.y<=ui.sheet.position.y+2,"shuttle tray fits above house grid")
+ check(ui.shuttle_slots is VBoxContainer and ui.shuttle_seats[0].position.x==ui.shuttle_seats[5].position.x and ui.shuttle_seats[0].get_global_rect().end.y<ui.shuttle_seats[5].get_global_rect().position.y,"six shuttle seats form one vertical column")
+ check(ui.shuttle_tray.position.is_equal_approx(ui.SHUTTLE_REST) and ui.shuttle_tray.get_global_rect().end.x<=540 and ui.shuttle_tray.get_global_rect().end.y<=907 and ui.sheet.get_global_rect().end.x<=ui.shuttle_tray.position.x,"vertical shuttle tray fits beside house without overlay")
  var payload={"tenant":1,"source":1}
  check(ui._can_drop_tenant(Vector2.ZERO,payload,4),"vacant shuttle seat accepts tenant drag")
  ui._drop_tenant(Vector2.ZERO,payload,4)
@@ -190,7 +197,7 @@ func run():
  check(ui.city.shuttle_occupant(4)==1 and ui.city.clones[1].building==-1 and ui.info.text.contains("Tenants 0/2") and ui.shuttle_tray.visible and ui.shuttle_tray_title.text=="Shuttle 1/6","drag drop boards exact seat and updates tenant grid")
  check(not ui._can_drop_tenant(Vector2.ZERO,payload,4),"occupied seat rejects repeated drop")
  ui.shuttle_close_button.pressed.emit()
- check(not ui.shuttle_tray.visible and ui.sheet.visible and not ui.house_remove_button.disabled,"X closes only shuttle and vacant house can be sold")
+ check(not ui.shuttle_tray.visible and ui.sheet.visible and not ui.house_remove_button.disabled and ui.sheet.position.x==ui.HOUSE_POPUP_POSITION.x,"X closes only shuttle and recenters vacant house")
  ui.house_remove_button.pressed.emit()
  await process_frame
  check(ui.sheet_kind=="residence_removal" and ui.info.text.contains("Refund: 1,500 coins") and ui.info.text.contains("vacant") and ui.sheet.size.x<=410,"vacant sale confirmation stays in compact popup")
@@ -227,7 +234,7 @@ func run():
  var empty_bed=ui.tenant_cards[1].get_global_rect().get_center()
  var reverse_move=InputEventMouseMotion.new();reverse_move.position=passenger;root.push_input(reverse_move)
  var reverse_down=InputEventMouseButton.new();reverse_down.position=passenger;reverse_down.button_index=MOUSE_BUTTON_LEFT;reverse_down.pressed=true;root.push_input(reverse_down)
- var reverse_drag=InputEventMouseMotion.new();reverse_drag.position=passenger+Vector2(20,0);reverse_drag.relative=Vector2(20,0);reverse_drag.button_mask=MOUSE_BUTTON_MASK_LEFT;root.push_input(reverse_drag)
+ var reverse_drag=InputEventMouseMotion.new();reverse_drag.position=passenger+Vector2(-20,0);reverse_drag.relative=Vector2(-20,0);reverse_drag.button_mask=MOUSE_BUTTON_MASK_LEFT;root.push_input(reverse_drag)
  await process_frame
  check(root.gui_is_dragging(),"actual GUI drag begins on occupied shuttle seat")
  var reverse_hover=InputEventMouseMotion.new();reverse_hover.position=empty_bed;reverse_hover.relative=empty_bed-reverse_drag.position;reverse_hover.button_mask=MOUSE_BUTTON_MASK_LEFT;root.push_input(reverse_hover)
