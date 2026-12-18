@@ -2,6 +2,15 @@ extends SceneTree
 const Model=preload("res://city_model.gd")
 var passed=0
 var failed=0
+# Fixture helper: settle only the splice timer, not unrelated income/blank clocks.
+func finish_splice(m,a:String,b:String)->String:
+ var result=m.splice(a,b)
+ if result!="Splicing started.":return result
+ var job:String=m.recipes[m.pair_key(a,b)]
+ var was_known=m.known.has(job)
+ m._advance_splices(m.splice_seconds(job))
+ return ("Produced " if was_known else "Discovered ")+job+"!"
+
 func check(ok:bool,label:String):
  if ok:passed+=1;print("PASS ",label)
  else:failed+=1;push_error("FAIL "+label)
@@ -11,24 +20,24 @@ func _initialize():
  check(is_equal_approx(m.income(),8),"8/s starter income")
  for b in m.buildings:check(m.roads.has(m.entrance_road(b)),"starter entrance "+b.kind)
  check(m.add_road(Vector2i(0,0))!="","road locked")
- check(m.move_road(Vector2i(1,3),Vector2i(0,0))!="","protect entrance")
+ check(m.move_road(Vector2i(1,3),Vector2i(1,3))!="","reject occupied road destination")
  check(m.move_road(Vector2i(3,7),Vector2i(7,4))=="" and m.roads.size()==16,"free road move")
  check(m.build("Basic Residence",Vector2i(0,2),3)=="","first house")
  m.advance(30)
  check(m.housing()==4 and m.ready_count==1,"house and clone timer")
- check(m.splice("Mayor","Mayor").begins_with("Discovered"),"Builder")
+ check(finish_splice(m,"Mayor","Mayor").begins_with("Discovered"),"Builder")
  check(m.build("Construction Office",Vector2i(2,0),2)=="","rotated office")
  check(not m.roads_unlocked,"locked during construction")
  m.advance(30)
  check(m.roads_unlocked,"road unlocked")
  check(m.assign_one(4).begins_with("Assigned") and is_equal_approx(m.income(),11),"Builder assignment")
- check(m.splice("Secretary","Secretary").begins_with("Discovered"),"Janitor")
+ check(finish_splice(m,"Secretary","Secretary").begins_with("Discovered"),"Janitor")
  check(m.assign_one(0).begins_with("Assigned") and is_equal_approx(m.income(),13),"Janitor assignment")
  check(m.build("Basic Residence",Vector2i(7,2),3)=="","second house")
  m.advance(60)
  check(m.housing()==6 and m.ready_count==2,"housing six and two blanks")
- check(m.splice("Janitor","Builder").begins_with("Discovered"),"unordered Farmer")
- check(m.splice("Mayor","Secretary").begins_with("Discovered"),"Merchant")
+ check(finish_splice(m,"Janitor","Builder").begins_with("Discovered"),"unordered Farmer")
+ check(finish_splice(m,"Mayor","Secretary").begins_with("Discovered"),"Merchant")
  check(m.build("Farm",Vector2i(4,4),2)=="","connected Farm")
  check(m.build("General Store",Vector2i(6,2),3)=="","connected Store")
  m.advance(60)
@@ -40,9 +49,25 @@ func _initialize():
  m.advance(600)
  check(m.ready_count==3,"ready cap 3")
  var n=m.ready_count
- check(m.splice("Mayor","Mayor").begins_with("Build another") and m.ready_count==n,"full housing retains blank")
- check(m.splice("Janitor","Janitor").begins_with("No compatible") and m.ready_count==n,"invalid pair retains blank")
+ check(finish_splice(m,"Mayor","Mayor").begins_with("Build another") and m.ready_count==n,"full housing retains blank")
+ check(finish_splice(m,"Janitor","Janitor").begins_with("No compatible") and m.ready_count==n,"invalid pair retains blank")
  check(m.add_road(Vector2i(0,0))=="","unlocked new road")
+ var access=Model.new();access.roads_unlocked=true;access.coins=100000
+ access.add_road(Vector2i(9,10));access.add_road(Vector2i(12,9))
+ check(access.build("Basic Residence",Vector2i(10,10),3)=="" and access.build("Basic Residence",Vector2i(12,10),2)=="","NW and NE-only road access accepted with front doors facing elsewhere")
+ check(access.placement_error("Basic Residence",Vector2i(13,8),3).contains("share a side"),"diagonal-only road access disallowed")
+ check(access.move_road(Vector2i(9,10),Vector2i(30,30)).contains("connected"),"cannot move last adjacent road away")
+ check(access.move_road(Vector2i(9,10),Vector2i(10,9))=="","last road may move to another valid shared edge")
+ check(access.road_mask(Vector2i(10,9))==0,"rear-side access does not create phantom door branch")
+ access.advance(30);finish_splice(access,"Mayor","Mayor")
+ access.add_road(Vector2i(19,20))
+ check(access.build("Construction Office",Vector2i(20,20),3)=="" ,"workplace has NW-only road access")
+ access.advance(30)
+ var workplace_i=access.building_at(Vector2i(20,20))
+ check(access.assign_worker(workplace_i,2,"Builder")=="" and access.workplace_income(workplace_i)>0,"rear-access workplace generates coins")
+ check(access.rotate_workplace(workplace_i)=="" and access.workplace_income(workplace_i)>0,"rotation keeps rear access and productive staff")
+ access.add_road(Vector2i(20,19))
+ check(access.move_road(Vector2i(19,20),Vector2i(30,30))=="","alternate adjacent road allows relocation of former access")
  var road=Model.new();road.buildings.clear();road.roads.clear()
  var p=Vector2i(4,4)
  for mask in range(16):
@@ -50,7 +75,7 @@ func _initialize():
   for i in range(4):
    if mask&(1<<i):road.roads[p+Model.DIRS[i]]=true
   check(road.road_mask(p)==mask,"mask %d"%mask)
- check(m.recipes.size()==58,"58 recipes")
+ check(m.recipes.size()==60,"60 recipes including two starter duplication formulas")
  var reach={"Mayor":true,"Secretary":true}
  var keep=true
  while keep:
@@ -88,7 +113,7 @@ func _initialize():
  check(homes.clones[0].home==2 and homes.clones[1].home==2 and homes.clones[0].building==0 and homes.residents(2)==[0,1] and is_equal_approx(homes.income(),8),"relocation preserves employment and removes sold home bonus")
  check(homes.build("Basic Residence",Vector2i(7,2),3)=="" and homes.residence_refund(3)==0,"unupgraded house has no refund")
  homes.advance(30)
- check(homes.produce("Mayor").begins_with("Produced") and homes.clones[2].home==3 and homes.clones[2].building==-1,"new clone assigned to vacant home")
+ check(finish_splice(homes,"Mayor","Mayor").begins_with("Discovered") and homes.clones[2].home==3 and homes.clones[2].building==-1,"new clone assigned to vacant home")
  homes.coins=2999
  check(homes.upgrade_residence(3)!="" and homes.buildings[3].level==1 and homes.coins==2999,"unaffordable upgrade does not mutate")
  homes.coins=1000000
@@ -106,7 +131,7 @@ func _initialize():
  var indices=Model.new()
  indices.build("Basic Residence",Vector2i(0,2),3)
  indices.build("Basic Residence",Vector2i(7,2),3)
- indices.advance(30);indices.splice("Mayor","Mayor")
+ indices.advance(30);finish_splice(indices,"Mayor","Mayor")
  indices.build("Construction Office",Vector2i(2,0),2);indices.advance(30)
  indices.assign_one(5)
  check(indices.clones[2].building==5 and indices.clones[2].home==3 and indices.transfer_tenant(0,3)=="" and indices.transfer_tenant(1,4)=="" and indices.remove_residence(1)=="" and indices.clones[2].building==4 and indices.buildings[4].kind=="Construction Office" and indices.clones[2].home==2,"removal remaps later workplace and housing references")
@@ -122,7 +147,7 @@ func _initialize():
  check(shuttle.clones[0].building==-1 and shuttle.assign_one(0).begins_with("Assigned"),"rehoused passenger can be reassigned")
  var cap=Model.new();cap.build("Basic Residence",Vector2i(0,2),3);cap.build("Basic Residence",Vector2i(7,2),3);cap.build("Basic Residence",Vector2i(6,2),3);cap.advance(30)
  for j in range(6):
-  cap.ready_count=1;cap.produce("Mayor")
+  cap.ready_count=1;finish_splice(cap,"Mayor","Mayor")
  for j in range(6):check(cap.transfer_tenant(j,-1)=="","board shuttle seat %d"%j)
  check(cap.shuttle_passengers().size()==6 and cap.transfer_tenant(6,-1)=="Shuttle is full." and cap.clones[6].home>=0,"seventh passenger rejected with home preserved")
  check(cap.transfer_tenant(6,cap.clones[7].home)!="","full or same housing destination rejected")
@@ -153,7 +178,7 @@ func _initialize():
  names.transfer_tenant(0,-1)
  check(names.tenant_earnings(0).total==0.0 and names.tenant_earnings(0).housing==0.0 and names.tenant_earnings(1).full_staff==0.0,"shuttle removes tenant earnings and full staffing bonus")
  var naming=Model.new();naming.build("Basic Residence",Vector2i(0,2),3);naming.advance(30)
- check(naming.splice("Mayor","Mayor").begins_with("Discovered") and naming.tenant_name(2)!="Builder" and not naming.tenant_name(2).is_empty(),"successful splicing generates clone name")
+ check(finish_splice(naming,"Mayor","Mayor").begins_with("Discovered") and naming.tenant_name(2)!="Builder" and not naming.tenant_name(2).is_empty(),"successful splicing generates clone name")
  var work=Model.new()
  check(work.work_remaining(0)==300 and work.WORK_SECONDS["Spaceport"]==10800,"starter and rare advanced session lengths")
  var at_start=work.coins
@@ -167,7 +192,7 @@ func _initialize():
  work.buildings[0].work_left=40000
  check(is_equal_approx(work.advance_offline(41000),224000.0) and work.work_remaining(0)==0,"offline calculation has no independent ten-hour cap")
  var jobs=Model.new()
- jobs.build("Basic Residence",Vector2i(0,2),3);jobs.advance(30);jobs.splice("Mayor","Mayor")
+ jobs.build("Basic Residence",Vector2i(0,2),3);jobs.advance(30);finish_splice(jobs,"Mayor","Mayor")
  jobs.build("Construction Office",Vector2i(2,0),2);jobs.advance(30)
  var office=4
  check(jobs.employment_options(1).size()==2 and jobs.employment_error(1,0)=="Current workplace." and jobs.employment_error(1,office)=="","vacancy list includes all matching workplaces and current job")
@@ -184,7 +209,7 @@ func _initialize():
  jobs._add("General Store",Vector2i(2,1),3,true)
  var store=jobs.buildings.size()-1
  check(jobs.rotate_workplace(store)=="" and jobs.buildings[store].face==2 and jobs.roads.has(jobs.entrance_road(jobs.buildings[store])),"valid rotation preserves road entrance")
- var other=Model.new();other.build("Basic Residence",Vector2i(0,2),3);other.advance(30);other.splice("Mayor","Mayor");other.build("Construction Office",Vector2i(2,0),2);other.advance(30)
+ var other=Model.new();other.build("Basic Residence",Vector2i(0,2),3);other.advance(30);finish_splice(other,"Mayor","Mayor");other.build("Construction Office",Vector2i(2,0),2);other.advance(30)
  check(other.rotate_workplace(4)!="" and other.buildings[4].face==2,"blocked rotation leaves footprint unchanged")
  other.assign_worker(4,2,"Builder")
  other.buildings[0].work_left=5;other.buildings[4].work_left=10
@@ -197,23 +222,34 @@ func _initialize():
  var original=lab.clones.size()
  lab.advance(90)
  check(lab.ready_count==3 and lab.remaining==0 and lab.splice_preview("Secretary","Mayor").error.contains("residence"),"three-ready storage pauses and no housing gates recipe")
- check(lab.splice("Mayor","Mayor").contains("residence") and lab.clones.size()==original and lab.ready_count==3 and not lab.known.has("Builder"),"failed splice does not spend or discover")
+ check(finish_splice(lab,"Mayor","Mayor").contains("residence") and lab.clones.size()==original and lab.ready_count==3 and not lab.known.has("Builder"),"failed splice does not spend or discover")
  lab.build("Basic Residence",Vector2i(0,2),3);lab.advance(30)
  var lab_balance=lab.coins
- check(lab.splice("Mayor","Mayor")=="Discovered Builder!" and lab.ready_count==2 and lab.remaining==30 and lab.coins==lab_balance,"splice consumes one ready clone, no coins, resumes timer")
+ check(lab.splice("Mayor","Mayor")=="Splicing started." and lab.ready_count==2 and lab.lab_occupied()==3 and lab.remaining==0 and lab.coins==lab_balance,"splice consumes ready blank but keeps capsule occupied")
+ check(not lab.known.has("Builder") and lab.clones.size()==2 and lab.reserved_beds(3)==1 and lab.build_unlock_error("Construction Office").contains("Discover"),"pending splice reserves housing but cannot unlock building or discovery")
+ check(lab.splice_preview("Builder","Mayor").status=="locked" and not lab.splice_category_jobs("Maintenance").has("Builder"),"pending result is not selectable")
+ check(lab.remove_residence(3).contains("reserved"),"reserved home cannot be removed")
+ lab.advance(14)
+ check(not lab.known.has("Builder") and lab.pending_splices[0].remaining==1,"not unlocked before exact timer")
+ lab.advance(1)
+ check(lab.known.has("Builder") and lab.clones.size()==3 and lab.ready_count==2 and lab.remaining==30 and lab.pending_splices.is_empty(),"completion discovers and houses clone then resumes blank growth")
  check(lab.splice_preview("Mayor","Mayor").status=="known" and lab.splice_preview("Mayor","Mayor").job=="Builder","known recipe shows result")
- check(lab.splice_preview("Builder","Mayor").status=="invalid" and lab.splice("Builder","Mayor").contains("No compatible") and lab.ready_count==2,"invalid recipe does not consume")
- check(lab.reproduce("Builder")=="Produced Builder!" and lab.known.size()==3 and lab.ready_count==1 and lab.clones.size()==4,"reproduce discovered gene without discovery inflation")
- check(lab.clones[3].building==-1 and lab.clones[3].home==3 and not lab.tenant_name(3).is_empty(),"new clone is named housed and unemployed")
- check(lab.reproduce("Farmer").contains("Discover") and lab.ready_count==1,"cannot reproduce undiscovered profession")
- check(lab.produce("Fake job").contains("residence") and not lab.known.has("Fake job"),"ineligible produce cannot mutate discovery")
- lab.advance(30);check(lab.ready_count==2 and lab.remaining==30,"next blank continues growing after production")
+ check(lab.splice("Builder","Secretary").contains("No compatible") and lab.ready_count==2,"invalid recipe does not consume")
+ check(lab.splice("Mayor","Mayor")=="Splicing started." and lab.clones.size()==3 and lab.known.size()==3,"duplicate must use same formula and timer")
+ check(lab.splice("Mayor","Secretary").contains("residence"),"reserved bed prevents other splice")
+ lab.advance(15)
+ check(lab.clones.size()==4 and lab.known.size()==3 and lab.clones[3].building==-1 and lab.clones[3].home==3 and not lab.tenant_name(3).is_empty(),"duplicate completion names and houses clone without discovery inflation")
+ check(lab.splice("Farmer","Mayor").contains("Discover") and lab.ready_count==1,"unknown ingredient rejected")
+ check(lab.splice_seconds("Builder")==15 and lab.splice_seconds("Merchant")==20 and lab.splice_seconds("Astronaut")==1800,"profession-specific duration table")
+ lab.advance(15);check(lab.ready_count==2 and lab.remaining==30,"next blank continues growing after production")
  var threshold=Model.new()
  for k in range(4):threshold._add("Basic Residence",Vector2i(0,k),3,true)
  for k in range(7):threshold.clones.append({"job":"Mayor","building":-1,"home":3+k/2})
- threshold.ready_count=3;threshold.remaining=0
+ threshold.ready_count=3;threshold.remaining=0;threshold.known["Builder"]=true
  check(threshold.clones.size()==9 and threshold.clone_seconds()==30,"nine-clone timer starts at 30s")
- check(threshold.reproduce("Mayor")=="Produced Mayor!" and threshold.clones.size()==10 and threshold.remaining==60,"restarted generation uses updated population tier")
+ check(threshold.splice("Mayor","Builder")=="Splicing started." and threshold.clones.size()==9,"starter profession uses regular recipe")
+ threshold.advance(20)
+ check(threshold.clones.size()==10 and threshold.remaining==60,"restarted generation uses updated population tier")
  var hints=Model.new()
  check(hints.splice_categories().size()==17 and hints.splice_category_jobs("Administration")==["Mayor","Secretary"],"categories derived from roster and only discovered jobs returned")
  check(hints.splice_category_available("Administration") and not hints.splice_category_available("Maintenance"),"initial category availability reflects known genes")
@@ -287,9 +323,9 @@ func _initialize():
  check(wildlife.survey_state()=="idle" and wildlife.start_survey("C001")!="" and wildlife.survey_requirements("C001").has("Complete Farm"),"survey gated by Farm")
  check(wildlife.start_survey("invalid")!="","unknown survey rejected")
  wildlife.build("Basic Residence",Vector2i(0,2),3);wildlife.advance(30)
- wildlife.splice("Mayor","Mayor");wildlife.build("Construction Office",Vector2i(2,0),2);wildlife.advance(30)
- wildlife.splice("Secretary","Secretary");wildlife.build("Basic Residence",Vector2i(7,2),3);wildlife.advance(60)
- wildlife.splice("Janitor","Builder");wildlife.splice("Mayor","Secretary")
+ finish_splice(wildlife,"Mayor","Mayor");wildlife.build("Construction Office",Vector2i(2,0),2);wildlife.advance(30)
+ finish_splice(wildlife,"Secretary","Secretary");wildlife.build("Basic Residence",Vector2i(7,2),3);wildlife.advance(60)
+ finish_splice(wildlife,"Janitor","Builder");finish_splice(wildlife,"Mayor","Secretary")
  wildlife.build("Farm",Vector2i(4,4),2)
  check(wildlife.clones.size()==6 and wildlife.survey_requirements("C001").has("Complete Farm"),"construction does not unlock survey early")
  wildlife.advance(60)
@@ -351,13 +387,13 @@ func _initialize():
   if expected[2]>2:check(probe.build_unlock_error(kind).contains("Population"),"population lock "+kind)
  var family=Model.new()
  family.coins=500000 # isolate placement/progression from price balancing
- family.build("Basic Residence",Vector2i(0,2),3);family.advance(30);family.splice("Mayor","Mayor")
+ family.build("Basic Residence",Vector2i(0,2),3);family.advance(30);finish_splice(family,"Mayor","Mayor")
  family.build("Construction Office",Vector2i(2,0),2);family.advance(30);family.expand()
  for x in [0,1,2]:
   family.add_road(Vector2i(x,8));family.build("Basic Residence",Vector2i(x,7),3)
  family.advance(90)
  while family.clones.size()<10 and family.clones.size()<family.housing():
-  family.advance(90);family.reproduce("Mayor")
+  family.advance(90);finish_splice(family,"Mayor","Builder")
  check(family.clones.size()==10 and family.housing()==10 and family.build_unlock_error("Family Residence")=="","normal time-only clone production reaches Family unlock")
  family.add_road(Vector2i(6,8))
  var area_before=family.tile_used()

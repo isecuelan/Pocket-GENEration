@@ -4,6 +4,15 @@ const Store=preload("res://save_store.gd")
 var passed=0
 var failed=0
 var dirs:Array[String]=[]
+# Fixture helper: settle only the splice timer, not unrelated income/blank clocks.
+func finish_splice(m,a:String,b:String)->String:
+ var result=m.splice(a,b)
+ if result!="Splicing started.":return result
+ var job:String=m.recipes[m.pair_key(a,b)]
+ var was_known=m.known.has(job)
+ m._advance_splices(m.splice_seconds(job))
+ return ("Produced " if was_known else "Discovered ")+job+"!"
+
 func check(ok:bool,label:String):
  if ok:passed+=1;print("PASS ",label)
  else:failed+=1;push_error("FAIL "+label)
@@ -30,18 +39,46 @@ func run():
  check(rollback.elapsed==0 and rollback.earned==0 and rollback.city.coins==later.city.coins,"clock rollback cannot generate negative or repeated elapsed")
  var back=Store.new(s.directory).load_city(9999999)
  check(back.elapsed==0 and back.earned==0,"clock watermark retained across backward clock")
+ var pending=Model.new()
+ pending.build("Basic Residence",Vector2i(0,2),3);pending.advance(90)
+ check(pending.splice("Mayor","Mayor")=="Splicing started." and pending.splice("Mayor","Secretary")=="Splicing started.","two capsules splice concurrently and reserve both beds")
+ var pending_state=Store.capture(pending)
+ var old_pending=Store.capture(Model.new());old_pending.erase("pending_splices")
+ check(Store.restore(old_pending)!=null and Store.restore(old_pending).pending_splices.is_empty(),"legacy save migrates without pending splices")
+ var corrupt_pending=pending_state.duplicate(true);corrupt_pending.pending_splices[0].home=1
+ check(Store.restore(corrupt_pending)==null,"reject overbooked splice reservation")
+ corrupt_pending=pending_state.duplicate(true);corrupt_pending.pending_splices[0].remaining=99999
+ check(Store.restore(corrupt_pending)==null,"reject impossible splice timer")
+ corrupt_pending=pending_state.duplicate(true);corrupt_pending.pending_splices[0].job="Astronaut"
+ check(Store.restore(corrupt_pending)==null,"reject pending job with undiscovered formula ingredients")
+ var splice_store=temp_store()
+ check(splice_store.write(pending,meta(),5000),"pending jobs saved")
+ var partial=splice_store.load_city(5014)
+ check(partial.city.pending_splices.size()==2 and partial.city.pending_splices[0].remaining==1 and not partial.city.known.has("Builder") and not partial.city.known.has("Merchant"),"partial offline splice keeps both undiscovered")
+ var first=splice_store.load_city(5015)
+ check(first.city.known.has("Builder") and not first.city.known.has("Merchant") and first.city.clones.size()==3 and first.city.pending_splices.size()==1,"first exact offline completion releases only one profession")
+ var both_splices=splice_store.load_city(5020)
+ check(both_splices.city.known.has("Merchant") and both_splices.city.clones.size()==4 and both_splices.city.pending_splices.is_empty(),"second offline completion releases next profession")
+ var replay=splice_store.load_city(5020)
+ check(replay.city.clones.size()==4 and replay.city.pending_splices.is_empty(),"reopening same timestamp cannot duplicate completed clones")
+ var access_save=Model.new();access_save.roads_unlocked=true
+ access_save.add_road(Vector2i(9,10));access_save.build("Basic Residence",Vector2i(10,10),3)
+ var access_state=Store.capture(access_save)
+ check(Store.restore(access_state)!=null,"save accepts NW-only connection and front door not touching road")
+ access_state.roads.erase(Vector2i(9,10))
+ check(Store.restore(access_state)==null,"save rejects building with no shared road edge")
  var world=Model.new()
  world.move_road(Vector2i(3,7),Vector2i(7,4))
  world.build("Basic Residence",Vector2i(0,2),3);world.advance(30)
- world.splice("Mayor","Mayor");world.build("Construction Office",Vector2i(2,0),2)
+ finish_splice(world,"Mayor","Mayor");world.build("Construction Office",Vector2i(2,0),2)
  var gates=temp_store()
  check(gates.write(world,meta(),2000),"save during construction")
  var resumed=gates.load_city(2030)
  check(resumed.city.roads_unlocked and resumed.city.completed_building("Construction Office"),"offline completion unlocks roads")
  world=resumed.city
- world.assign_one(4);world.splice("Secretary","Secretary")
+ world.assign_one(4);finish_splice(world,"Secretary","Secretary")
  world.build("Basic Residence",Vector2i(7,2),3);world.advance(60)
- world.splice("Janitor","Builder");world.splice("Mayor","Secretary")
+ finish_splice(world,"Janitor","Builder");finish_splice(world,"Mayor","Secretary")
  world.build("Farm",Vector2i(4,4),2);world.advance(60)
  world.build("Small Tree",Vector2i(0,0),3)
  world.paint_terrain("Plains",Vector2i(0,1))

@@ -1,6 +1,15 @@
 extends SceneTree
 var count=0
 var failures=0
+# Fixture helper: settle only the splice timer, not unrelated income/blank clocks.
+func finish_splice(m,a:String,b:String)->String:
+ var result=m.splice(a,b)
+ if result!="Splicing started.":return result
+ var job:String=m.recipes[m.pair_key(a,b)]
+ var was_known=m.known.has(job)
+ m._advance_splices(m.splice_seconds(job))
+ return ("Produced " if was_known else "Discovered ")+job+"!"
+
 func check(ok:bool,label:String):
  count+=1
  if ok:print("PASS ",label)
@@ -93,7 +102,7 @@ func run():
  check(ui.blueprint_selected and ui.target_tile==Vector2i(7,2) and ui.rotate_button.visible and ui.confirmation.visible and ui.cancel_button.visible,"tap chooses exact blueprint and reveals three actions")
  check(not ui.confirmation.disabled and ui.city.building_at(Vector2i(7,2))<0 and ui.city.coins==saved_coins,"blueprint does not spend or construct before check")
  ui.rotate_button.pressed.emit()
- check(ui.face==2 and ui.confirmation.disabled,"rotate changes door orientation and revalidates")
+ check(ui.face==2 and not ui.confirmation.disabled,"rotation remains valid when road touches non-door side")
  ui.rotate_button.pressed.emit()
  ui._map_click(ui.center(Vector2i(0,2)))
  check(ui.target_tile==Vector2i(0,2) and not ui.confirmation.disabled,"blueprint can relocate before confirmation")
@@ -102,8 +111,8 @@ func run():
  check(ui.mode=="Inspect" and ui.city.coins==saved_coins and ui.city.building_at(Vector2i(0,2))<0,"cancel does not spend or build")
  ui._open_build(Vector2i(0,2))
  ui.build_cards["Basic Residence"].pressed.emit()
- ui._map_click(ui.center(Vector2i(0,1)))
- check(ui.confirmation.disabled,"invalid blueprint disables check")
+ ui._map_click(ui.center(Vector2i(7,0)))
+ check(ui.confirmation.disabled,"no adjacent road disables check")
  ui._map_click(ui.center(Vector2i(0,2)))
  ui.confirmation.pressed.emit()
  check(ui.city.building_at(Vector2i(0,2))>=0 and ui.mode=="Inspect" and not ui.sheet.visible and ui.city.coins==saved_coins-5000,"check builds once and returns to map")
@@ -213,6 +222,18 @@ func run():
  var up=InputEventMouseButton.new();up.position=finish;up.button_index=MOUSE_BUTTON_LEFT;up.pressed=false;root.push_input(up)
  await process_frame
  check(ui.city.shuttle_occupant(2)==0,"actual GUI pointer drop boards targeted shuttle seat")
+ # Reverse the drag using actual GUI pointer events from the occupied seat.
+ var passenger=ui.shuttle_seats[2].get_global_rect().get_center()
+ var empty_bed=ui.tenant_cards[1].get_global_rect().get_center()
+ var reverse_move=InputEventMouseMotion.new();reverse_move.position=passenger;root.push_input(reverse_move)
+ var reverse_down=InputEventMouseButton.new();reverse_down.position=passenger;reverse_down.button_index=MOUSE_BUTTON_LEFT;reverse_down.pressed=true;root.push_input(reverse_down)
+ var reverse_drag=InputEventMouseMotion.new();reverse_drag.position=passenger+Vector2(20,0);reverse_drag.relative=Vector2(20,0);reverse_drag.button_mask=MOUSE_BUTTON_MASK_LEFT;root.push_input(reverse_drag)
+ await process_frame
+ check(root.gui_is_dragging(),"actual GUI drag begins on occupied shuttle seat")
+ var reverse_hover=InputEventMouseMotion.new();reverse_hover.position=empty_bed;reverse_hover.relative=empty_bed-reverse_drag.position;reverse_hover.button_mask=MOUSE_BUTTON_MASK_LEFT;root.push_input(reverse_hover)
+ var reverse_up=InputEventMouseButton.new();reverse_up.position=empty_bed;reverse_up.button_index=MOUSE_BUTTON_LEFT;root.push_input(reverse_up)
+ await process_frame
+ check(ui.city.shuttle_occupant(2)==-1 and ui.city.clones[0].home==ui.selected and ui.city.clones[0].building==-1 and ui.info.text.contains("Tenants 2/2") and ui.shuttle_tray.visible,"actual reverse drag frees seat and houses passenger without restoring employment")
  ui._open_quick("Gallery")
  await process_frame
  check(ui.sheet.size.x==524 and ui.sheet.position.x==8,"other panels retain original full-width layout")
@@ -222,7 +243,7 @@ func run():
  check(ui.sheet_kind=="workplace" and ui.sheet.size.x==400 and ui.workplace_title.text=="Town Hall" and ui.workplace_rate.text=="8/s","workplace compact header shows income and centered title")
  check(ui.workplace_slots.size()==4 and ui.workplace_slots[2].clone==-1 and ui.workplace_slots[2].card.text.contains("Vacant") and ui.workplace_slots[2].resign.disabled and ui.workplace_slots[2].transfer.disabled,"vacant exact profession slots are silhouettes with inactive controls")
  check(ui.workplace_full_icon.modulate==Color("626f67") and ui.workplace_sell.disabled,"understaffed icon gray and protected starter sale disabled")
- ui.city.build("Basic Residence",Vector2i(0,2),3);ui.city.advance(30);ui.city.splice("Mayor","Mayor");ui.city.build("Construction Office",Vector2i(2,0),2);ui.city.advance(30)
+ ui.city.build("Basic Residence",Vector2i(0,2),3);ui.city.advance(30);finish_splice(ui.city,"Mayor","Mayor");ui.city.build("Construction Office",Vector2i(2,0),2);ui.city.advance(30)
  ui._open_workplace(0)
  ui.workplace_slots[1].transfer.pressed.emit()
  check(ui.vacancy_panel.visible and ui.vacancy_buttons.has(4) and ui.vacancy_buttons[0].disabled and ui.vacancy_buttons[4].text.contains("Transfer"),"workplace transfer icon opens matching vacancy list")
@@ -308,10 +329,18 @@ func run():
  ui.lab_pickers[1].buttons["Administration"].pressed.emit();ui.lab_pickers[1].buttons["Secretary"].pressed.emit()
  check(not ui.lab_action.disabled and ui.lab_housing.text.contains("2/4"),"housing completion enables splice")
  ui.lab_action.pressed.emit()
- check(ui.city.known.has("Merchant") and ui.toast.text=="Discovered Merchant!" and ui.sheet_kind=="lab" and ui.city.ready_count==2 and ui.lab_selected_slot==-1,"successful splice returns to slots and displays discovery")
- check(ui.lab_capsules[0].text=="Ready" and ui.lab_capsules[1].text=="Ready" and ui.lab_capsules[2].text.begins_with("Growing"),"slot states refresh immediately after success")
+ check(not ui.city.known.has("Merchant") and ui.toast.text=="Splicing started." and ui.sheet_kind=="lab" and ui.city.ready_count==2 and ui.lab_selected_slot==-1,"splice returns to slots without discovery")
+ check(ui.lab_capsules[0].text=="Ready" and ui.lab_capsules[1].text=="Ready" and ui.lab_capsules[2].text.begins_with("Splicing") and ui.lab_capsules[2].disabled,"working capsule shows countdown rather than free growth")
+ ui.lab_capsules[2].pressed.emit()
+ check(ui.sheet_kind=="lab","splicing capsule cannot open formula table")
  ui.lab_capsules[1].pressed.emit()
- check(ui.lab_repro_gene.item_count==3 and ui.lab_pickers[0].buttons["Business"].modulate==Color("bde5a2"),"new discovery immediately highlights newly available category")
+ ui.lab_pickers[0].buttons["Business"].pressed.emit()
+ check(not ui.lab_pickers[0].buttons.has("Merchant"),"pending profession absent from ingredient picker")
+ ui.city.advance(20);ui._refresh()
+ check(ui.city.known.has("Merchant") and ui.lab_pickers[0].buttons.has("Merchant"),"completion refreshes the currently open picker")
+ ui.lab_back.pressed.emit()
+ ui.lab_capsules[1].pressed.emit()
+ check(ui.lab_pickers[0].buttons["Business"].modulate==Color("bde5a2"),"new discovery immediately highlights newly available category")
  check(ui.lab_pickers[0].rows.get_child(0).text=="Administration" and ui.lab_pickers[0].rows.get_child(1).text=="Business" and ui.lab_pickers[0].rows.get_child(2).text=="Academic","newly compatible category joins the alphabetically sorted bright group above dark categories")
  ui.lab_pickers[0].buttons["Business"].pressed.emit()
  check(ui.lab_pickers[0].buttons.has("Merchant") and ui.lab_pickers[0].buttons["Merchant"].modulate==Color("bde5a2") and not ui.lab_pickers[0].buttons.has("Cashier"),"only discovered compatible business profession highlighted")
@@ -325,12 +354,11 @@ func run():
  check(ui.lab_pickers[0].category=="" and ui.lab_pickers[0].selected=="" and ui.lab_pickers[1].buttons["Mayor"].modulate==Color("bde5a2"),"back clears selection and recomputes other picker availability")
  ui.lab_pickers[0].buttons["Administration"].pressed.emit();ui.lab_pickers[0].buttons["Mayor"].pressed.emit();ui.lab_pickers[1].buttons["Secretary"].pressed.emit()
  check(ui.lab_preview.text.contains("Merchant") and not ui.lab_preview.text.contains("???"),"known recipe shown after both genes selected")
- ui.lab_repro_tab.pressed.emit()
- check(ui.lab_repro_view.visible and not ui.lab_splice_view.visible and not ui.lab_repro_action.disabled,"reproduce tab has separate discovered selector")
- for n in range(ui.lab_repro_gene.item_count):
-  if ui.lab_repro_gene.get_item_text(n)=="Merchant":ui.lab_repro_gene.select(n);ui.lab_repro_gene.item_selected.emit(n)
- ui.lab_repro_action.pressed.emit()
- check(ui.city.clones.size()==4 and ui.city.known.size()==3 and ui.toast.text=="Produced Merchant!" and ui.sheet_kind=="lab" and ui.city.ready_count==1,"duplicate production uses one blank and returns to slots")
+ check(ui.lab_action.text.contains("00:20"),"duplicate recipe shows profession duration")
+ ui.lab_action.pressed.emit()
+ check(ui.city.clones.size()==3 and ui.city.known.size()==3 and ui.city.pending_splices.size()==1 and ui.sheet_kind=="lab","same recipe starts duplicate splice")
+ ui.city.advance(20);ui._refresh()
+ check(ui.city.clones.size()==4 and ui.city.known.size()==3 and ui.city.pending_splices.is_empty(),"duplicate finishes only after its timer")
  ui.lab_capsules[0].pressed.emit()
  ui.lab_pickers[0].buttons["Business"].pressed.emit();ui.lab_pickers[0].buttons["Merchant"].pressed.emit()
  ui.lab_pickers[1].buttons["Administration"].pressed.emit();ui.lab_pickers[1].buttons["Secretary"].pressed.emit()
@@ -340,10 +368,11 @@ func run():
  check(ui.lab_preview.text=="No compatible combination" and ui.lab_action.disabled,"incompatible pair visibly blocked")
  await process_frame
  check(ui.lab_action.get_global_rect().end.x<=ui.sheet.get_global_rect().end.x and ui.lab_back.get_global_rect().end.y<=ui.sheet.get_global_rect().end.y,"lab action and back stay inside popup")
+ var before_close=ui.city.ready_count
  ui._close_sheet()
- check(not ui.sheet.visible and ui.city.ready_count==1 and ui.city.clones.size()==4 and ui.lab_selected_slot==-1,"closing table does not consume or alter clones")
+ check(not ui.sheet.visible and ui.city.ready_count==before_close and ui.city.clones.size()==4 and ui.lab_selected_slot==-1,"closing table does not consume or alter clones")
  ui._splice()
- check(ui.city.ready_count==1,"stale splice action after close cannot consume")
+ check(ui.city.ready_count==before_close,"stale splice action after close cannot consume")
  check(ui._lab_time(30)=="00:30" and ui._lab_time(5400)=="1:30:00","countdown formats starter and extended durations")
  ui.city=preload("res://city_model.gd").new()
  ui.gallery_button.pressed.emit()
@@ -351,8 +380,11 @@ func run():
  check(ui.sheet_kind=="gallery" and ui.gallery_tabs.size()==3 and ui.gallery_cards.size()==60 and ui.gallery_progress.text=="Professions  2/60","gallery opens profession grid with all 60 records")
  check(ui.gallery_cards["PG003"].text.begins_with("???") and not ui.gallery_cards["PG003"].text.contains("Builder"),"unknown profession name concealed")
  check(ui.sheet.get_global_rect().end.y<=907 and ui.gallery_grid.get_global_rect().end.x<=540,"gallery fits portrait viewport")
+ ui.gallery_cards["PG003"].pressed.emit()
+ check(ui.gallery_body.get_child(0).text=="Undiscovered profession" and not ui.gallery_body.get_child(2).text.contains("Mayor + Mayor"),"undiscovered formula hidden")
+ ui.gallery_back.pressed.emit()
  ui.gallery_cards["PG001"].pressed.emit()
- check(ui.gallery_body.get_child(0).text=="Mayor" and ui.gallery_body.get_child(2).text.contains("Starter gene"),"known profession details available")
+ check(ui.gallery_body.get_child(0).text=="Mayor" and ui.gallery_body.get_child(2).text.contains("Mayor + Builder"),"known profession details available")
  ui.gallery_back.pressed.emit()
  ui.gallery_search.text="Builder";ui.gallery_search.text_changed.emit("Builder")
  check(ui.gallery_cards.is_empty(),"search cannot reveal unknown profession")
@@ -492,7 +524,7 @@ func run():
  ui._refresh_build_cards()
  check(not ui.build_cards["Luxury Residence"].disabled and ui.build_cards["Luxury Residence"].text.contains("3-tile ∧"),"unlocked catalog displays exact V footprint")
  ui.face=3;ui.build_cards["Luxury Residence"].pressed.emit();ui._map_click(ui.center(Vector2i(6,6)))
- check(ui.confirmation.disabled and ui.rotate_button.visible,"V blueprint cannot confirm when SW door has no road")
+ check(not ui.confirmation.disabled and ui.rotate_button.visible,"V blueprint can confirm with road touching non-door side")
  ui.rotate_button.pressed.emit()
  check(ui.face==2 and not ui.confirmation.disabled and ui.city.footprint_cells(ui.mode,ui.target_tile,ui.face).size()==3,"rotation changes real door alignment without adding fourth tile")
  ui.confirmation.pressed.emit()

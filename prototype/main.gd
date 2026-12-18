@@ -149,22 +149,18 @@ var creature_icon:ImageTexture
 var gene_a:PanelContainer
 var gene_b:PanelContainer
 var lab_pickers:Array[Dictionary]=[]
-var lab_repro_gene:OptionButton
 var lab_selected_slot=-1
 var lab_back:Button
 var lab_housing:Label
 var lab_capsules:Array[Button]=[]
-var lab_splice_tab:Button
-var lab_repro_tab:Button
 var lab_splice_view:VBoxContainer
-var lab_repro_view:VBoxContainer
+var lab_known_count=-1
+var gallery_known_count=-1
+var gallery_profession_detail_id=""
 var lab_preview:Label
-var lab_repro_preview:Label
 var lab_action:Button
-var lab_repro_action:Button
 var lab_notice:Label
 var lab_result:Label
-var lab_mode="splice"
 var confirmation:Button
 var sheet_kind=""
 var toast:Label
@@ -350,7 +346,7 @@ func _empty_build_tile(p:Vector2i)->bool:
 func _clear_sheet(kind:String,title:String):
  if kind!="build":_set_build_mode(false)
  gallery_exchange_token=""
- sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_repro_gene=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null;lab_repro_action=null
+ sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
  workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_repair_button=null;workplace_rotate=null;workplace_sell=null;workplace_sale_confirm=null
@@ -528,7 +524,12 @@ func _populate_resident_cards():
  tenant_cards.clear()
  var occupants=city.residents(selected)
  for n in range(int(Model.SPECS[city.buildings[selected].kind].beds)):
-  tenant_cards.append(_tenant_card(tenant_grid,occupants[n] if n<occupants.size() else -1))
+  var card=_tenant_card(tenant_grid,occupants[n] if n<occupants.size() else -1)
+  if n>=occupants.size() and n<occupants.size()+city.reserved_beds(selected):card.text="Reserved"
+  elif n>=occupants.size():
+   card.accessibility_name="Vacant bed — drop shuttle passenger"
+   card.set_drag_forwarding(Callable(),_can_drop_passenger.bind(selected,card),_drop_passenger.bind(selected,card))
+  tenant_cards.append(card)
 
 func _open_residence(i:int):
  if not city.is_residence(i):return
@@ -719,6 +720,7 @@ func _move_selected_tenant():
 
 func _begin_map_transfer(j:int):
  if j<0 or j>=city.clones.size():return
+ _set_build_mode(false)
  transfer_clone=j;chosen_tenant=-1
  sheet.hide();sheet_kind="";_close_shuttle_tray();_close_tenant_detail();selected=-1;target_tile=NO_TILE
  mode="Move tenant";_sync_placement_actions()
@@ -732,7 +734,7 @@ func _vacant_houses()->Array[int]:
  return result
 
 func _vacancy_text(i:int)->String:
- return "%d vacant"%[Model.SPECS[city.buildings[i].kind].beds-city.residents(i).size()]
+ return "%d vacant"%[Model.SPECS[city.buildings[i].kind].beds-city.residents(i).size()-city.reserved_beds(i)]
 
 func _vacancy_label_rect(i:int)->Rect2:
  var c=center(city.buildings[i].pos)+Vector2(0,-28)
@@ -764,10 +766,11 @@ func _create_shuttle_tray():
  shuttle_tray_title=_label(row,"Shuttle",16);shuttle_tray_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  shuttle_close_button=_house_icon(row,"Close shuttle","<path d='M6 6l12 12M18 6L6 18'/>",_close_shuttle_tray)
  shuttle_slots=HBoxContainer.new();shuttle_slots.add_theme_constant_override("separation",4);col.add_child(shuttle_slots)
+ _label(col,"Tap passenger to choose home · drag to vacant bed",11,Color("afd8c5"))
  shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.size=Vector2(352,104);shuttle_tray.hide()
 
 func _open_shuttle():
- if mode=="Move tenant":_close_sheet()
+ if mode=="Move tenant" or build_mode:_close_sheet()
  _show_shuttle_tray()
 
 func _show_shuttle_tray():
@@ -801,8 +804,35 @@ func _refresh_shuttle_seats():
    b.add_theme_stylebox_override(state,st)
   b.text=city.clones[j].job if j>=0 else "+"
   b.accessibility_name=city.clones[j].job+" — choose house" if j>=0 else "Vacant shuttle seat"
-  b.set_drag_forwarding(Callable(),_can_drop_tenant.bind(n),_drop_tenant.bind(n))
+  b.set_drag_forwarding(_drag_shuttle_passenger.bind(n,b),_can_drop_tenant.bind(n),_drop_tenant.bind(n))
   shuttle_seats.append(b)
+
+func _drag_shuttle_passenger(_at:Vector2,seat:int,button:Button)->Variant:
+ var j=city.shuttle_occupant(seat)
+ if not shuttle_tray.visible or sheet_kind!="residential" or tenant_detail.visible or j<0:return null
+ var preview=PanelContainer.new()
+ preview.add_theme_stylebox_override("panel",_style(Color("365b46"),Color("bde5a2")))
+ _label(preview,city.clones[j].job,16)
+ button.set_drag_preview(preview)
+ return {"shuttle_passenger":j,"seat":seat}
+
+func _can_drop_passenger(_at:Vector2,data:Variant,home:int,card:Button)->bool:
+ if sheet_kind!="residential" or not shuttle_tray.visible or tenant_detail.visible or home!=selected:return false
+ if not is_instance_valid(card) or card not in tenant_cards or card.text!="Vacant":return false
+ if not data is Dictionary or not data.get("shuttle_passenger") is int or not data.get("seat") is int:return false
+ var j:int=data.shuttle_passenger
+ if j<0 or j>=city.clones.size() or data.seat<0 or data.seat>=Model.SHUTTLE_CAPACITY or city.shuttle_occupant(data.seat)!=j:return false
+ return city.transfer_error(j,home)==""
+
+func _drop_passenger(at:Vector2,data:Variant,home:int,card:Button):
+ if not _can_drop_passenger(at,data,home,card):return
+ if city.transfer_tenant(data.shuttle_passenger,home)!="":return
+ _refresh_after_disembarking.call_deferred()
+
+func _refresh_after_disembarking():
+ if sheet_kind=="residential":_populate_resident_cards()
+ if shuttle_tray.visible:_refresh_shuttle_seats()
+ _say("Passenger moved into residence. Assign a workplace when ready.")
 
 func _drag_tenant(_at:Vector2,j:int,button:Button)->Variant:
  if not shuttle_tray.visible or tenant_detail.visible or sheet_kind!="residential" or j not in city.residents(selected):return null
@@ -858,6 +888,7 @@ func _refresh_residence():
   return
  residence_level.text="Lv. %d/8"%b.level
  info.text="Tenants %d/%d · +%d coins/sec per employed tenant"%[occupants.size(),beds,b.level-1]
+ if city.reserved_beds(selected)>0:info.text+=" · %d reserved"%city.reserved_beds(selected)
  if b.remaining>0:info.text+="\nUnder construction: %ds"%ceili(b.remaining)
  house_upgrade_button.text="Upgrade to Lv.%d · %s coins"%[b.level+1,_format(city.upgrade_price(selected))] if b.level<8 else "Maximum level reached"
  house_upgrade_button.disabled=city.upgrade_error(selected)!=""
@@ -1268,6 +1299,7 @@ func _gallery_tile(id:String,caption:String,discovered:bool,color:Color,callback
  gallery_cards[id]=tile
 
 func _gallery_render():
+ gallery_known_count=city.known.size();gallery_profession_detail_id=""
  if sheet_kind!="gallery" or not is_instance_valid(gallery_body):return
  _gallery_clear_body()
  if gallery_view=="Exchanges":_gallery_exchanges();return
@@ -1311,12 +1343,14 @@ func _gallery_detail_back():
 
 func _gallery_profession_detail(id:String):
  if not city.profession_records.has(id):return
+ gallery_profession_detail_id=id;gallery_known_count=city.known.size()
  var data=city.profession_records[id];var known=city.known.has(data.job)
  _gallery_detail_heading(data.job if known else "Undiscovered profession")
  _gallery_detail_text(id+" · "+city.profession_category(data.job))
  if known:
   var stats=city.profession_stats(data.job)
-  _gallery_detail_text("Recipe: "+("Starter gene" if data.a=="" else data.a+" + "+data.b))
+  _gallery_detail_text("Formula: "+data.a+" + "+data.b)
+  _gallery_detail_text("Splicing time: "+_lab_time(city.splice_seconds(data.job)))
   _gallery_detail_text("Clones: %d · Employed: %d · Unemployed: %d"%[stats.count,stats.employed,stats.unemployed])
   _gallery_detail_text("Compatible workplaces:")
   var jobs=city.profession_workplaces(data.job)
@@ -1330,6 +1364,7 @@ func _gallery_profession_detail(id:String):
  _gallery_detail_back()
 
 func _gallery_creature_detail(id:String):
+ gallery_profession_detail_id=""
  if not city.creature_catalog.has(id):return
  var data=city.creature_catalog[id];var known=city.creature_discovered.has(id)
  _gallery_detail_heading(data.name if known else "Undiscovered creature")
@@ -1468,15 +1503,6 @@ func _open_test():
   _say("Test cards granted. Not a gameplay acquisition source.")
  )
 
-func _lab_selector(parent:Node)->OptionButton:
- var selector=OptionButton.new()
- selector.custom_minimum_size=Vector2(0,42);selector.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- selector.fit_to_longest_item=false;selector.clip_text=true
- selector.get_popup().max_size=Vector2i(356,340)
- selector.item_selected.connect(func(_index:int):_refresh_lab())
- parent.add_child(selector)
- return selector
-
 func _open_lab(i:int):
  selected=i
  _clear_sheet("lab","Genesis Lab")
@@ -1501,11 +1527,6 @@ func _open_lab_splice(slot:int):
  sheet.position=Vector2(70,162);sheet.size=Vector2(400,636);sheet.set_deferred("size",Vector2(400,636))
  sheet_scroll.custom_minimum_size=Vector2(366,564)
  lab_housing=_label(sheet_content,"",15,Color("d0e3d6"))
- var tabs=HBoxContainer.new();tabs.add_theme_constant_override("separation",6);sheet_content.add_child(tabs)
- lab_splice_tab=_button(tabs,"Splice",func():_set_lab_mode("splice"))
- lab_repro_tab=_button(tabs,"Reproduce",func():_set_lab_mode("reproduce"))
- for tab in [lab_splice_tab,lab_repro_tab]:
-  tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL;tab.toggle_mode=true
  lab_splice_view=VBoxContainer.new();sheet_content.add_child(lab_splice_view)
  var genes=HBoxContainer.new();genes.add_theme_constant_override("separation",6);lab_splice_view.add_child(genes)
  var left=VBoxContainer.new();left.size_flags_horizontal=Control.SIZE_EXPAND_FILL;genes.add_child(left)
@@ -1517,19 +1538,10 @@ func _open_lab_splice(slot:int):
  lab_preview=_label(lab_splice_view,"",18);lab_preview.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;lab_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  lab_preview.custom_minimum_size.y=48
  lab_action=_button(lab_splice_view,"Splice • 1 ready clone",_splice)
- lab_repro_view=VBoxContainer.new();sheet_content.add_child(lab_repro_view)
- _label(lab_repro_view,"Discovered profession",14,Color("b0cec0"))
- lab_repro_gene=_lab_selector(lab_repro_view)
- lab_repro_preview=_label(lab_repro_view,"",16);lab_repro_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;lab_repro_preview.custom_minimum_size.y=48
- lab_repro_action=_button(lab_repro_view,"Reproduce • 1 ready clone",_reproduce)
  lab_notice=_label(sheet_content,"",14,Color("f2d18a"));lab_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;lab_notice.custom_minimum_size.y=38
  lab_result=_label(sheet_content,"",15,Color("bde5a2"));lab_result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  lab_back=_button(sheet_content,"Back to clone slots",func():_open_lab(selected))
- _refresh_genes()
- _set_lab_mode("splice");_refresh();queue_redraw()
-
-func _lab_gene(selector:OptionButton)->String:
- return selector.get_item_text(selector.selected) if is_instance_valid(selector) and selector.selected>=0 else ""
+ lab_known_count=city.known.size();_refresh();queue_redraw()
 
 func _create_lab_picker(parent:Node,index:int)->PanelContainer:
  var panel=PanelContainer.new()
@@ -1610,41 +1622,30 @@ func _update_lab_hints():
     changed=true
   if changed:picker.scroll.scroll_vertical=0
 
-func _refresh_genes():
- if not is_instance_valid(lab_repro_gene):return
- var old=_lab_gene(lab_repro_gene)
- if old=="":old="Mayor"
- lab_repro_gene.clear()
- var jobs=city.known.keys();jobs.sort()
- for job in jobs:
-  lab_repro_gene.add_item(job)
-  if job==old:lab_repro_gene.select(lab_repro_gene.item_count-1)
-
-func _set_lab_mode(value:String):
- lab_mode=value;lab_splice_view.visible=value=="splice";lab_repro_view.visible=value=="reproduce"
- lab_splice_tab.set_pressed_no_signal(value=="splice");lab_repro_tab.set_pressed_no_signal(value=="reproduce")
- _refresh_lab()
-
 func _lab_time(seconds:float)->String:
  var total=ceili(maxf(0.0,seconds))
  return "%d:%02d:%02d"%[total/3600,(total%3600)/60,total%60] if total>=3600 else "%02d:%02d"%[total/60,total%60]
 
 func _lab_map_label()->String:
- return "Genesis Lab · %d/3 ready"%city.ready_count
+ return "Genesis Lab · %d/3 ready"%city.ready_count+(" · %d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "")
 
 func _refresh_lab():
  if sheet_kind=="lab":
   for i in range(lab_capsules.size()):
    var ready=i<city.ready_count
-   var growing=i==city.ready_count
+   var splicing=i>=city.ready_count and i<city.lab_occupied()
+   var growing=i==city.lab_occupied()
    var capsule=lab_capsules[i]
-   capsule.text="Ready" if ready else ("Growing\n"+_lab_time(city.remaining) if growing else "Empty")
+   capsule.text="Ready" if ready else ("Splicing\n"+_lab_time(city.pending_splices[i-city.ready_count].remaining) if splicing else ("Growing\n"+_lab_time(city.remaining) if growing else "Empty"))
    capsule.disabled=not ready
-   capsule.modulate=Color("bde5a2") if ready else Color("83e1eb") if growing else Color("919e96")
+   capsule.modulate=Color("bde5a2") if ready else Color("f2d18a") if splicing else Color("83e1eb") if growing else Color("919e96")
    capsule.accessibility_name="Clone slot %d: %s"%[i+1,capsule.text]
   return
  if sheet_kind!="lab_splice":return
- lab_housing.text="Housing %d/%d  •  Professions %d/60"%[city.clones.size(),city.housing(),city.known.size()]
+ lab_housing.text="Housing %d/%d  •  Professions %d/60"%[city.clones.size()+city.pending_splices.size(),city.housing(),city.known.size()]
+ if lab_known_count!=city.known.size():
+  lab_known_count=city.known.size()
+  for i in range(lab_pickers.size()):_render_lab_picker(i)
  _update_lab_hints()
  var a=_lab_selected_gene(0);var b=_lab_selected_gene(1)
  var preview=city.splice_preview(a,b)
@@ -1654,12 +1655,9 @@ func _refresh_lab():
  elif preview.status=="known":lab_preview.text=preview.job+"  •  Discovered"
  else:lab_preview.text="No compatible combination"
  lab_action.disabled=preview.error!="" or not _valid_lab_selection()
- var reproduce=_lab_gene(lab_repro_gene)
- lab_repro_preview.text=reproduce+"\n"+city.profession_category(reproduce)
- var err=city.blank_error()
- lab_repro_action.disabled=err!="" or not city.known.has(reproduce) or not _valid_lab_selection()
- lab_notice.text=preview.error if lab_mode=="splice" else err
- if lab_notice.text=="":lab_notice.text="New clone will move into an available home."
+ lab_action.text="Splice • "+_lab_time(preview.seconds) if preview.has("seconds") else "Splice • 1 ready clone"
+ lab_notice.text=preview.error
+ if lab_notice.text=="":lab_notice.text="A bed is reserved until splicing completes."
 
 func _valid_lab_selection()->bool:
  return sheet_kind=="lab_splice" and lab_selected_slot>=0 and lab_selected_slot<city.ready_count
@@ -1676,12 +1674,6 @@ func _splice():
  var before=city.ready_count
  var r=city.splice(_lab_selected_gene(0),_lab_selected_gene(1))
  _finish_lab_action(r,before)
-func _reproduce():
- if not _valid_lab_selection():return
- var before=city.ready_count
- var r=city.reproduce(_lab_gene(lab_repro_gene))
- _finish_lab_action(r,before)
-
 func _save_meta()->Dictionary:
  return {"seen":gallery_seen,"exchange_serial":gallery_exchange_serial,"debug_serial":gallery_debug_serial}
 
@@ -1775,7 +1767,16 @@ func _format(n:int)->String:
 func _process(delta):
  if suspended:return
  var maintenance_before=city.maintenance_revision
+ var clones_before=city.clones.size();var known_before=city.known.size()
  city.advance(delta*speed);city.advance_energize(delta);tick+=delta
+ if city.clones.size()>clones_before:
+  _save_now()
+  toast.text=("Discovered " if city.known.size()>known_before else "Produced ")+city.clones.back().job+"!" if city.clones.size()==clones_before+1 else "%d splices completed."%(city.clones.size()-clones_before)
+  if save_warning!="":toast.text=save_warning
+  if sheet_kind=="residential":_populate_resident_cards()
+  if sheet_kind=="gallery" and gallery_view=="Professions":
+   if gallery_profession_detail_id!="":_gallery_profession_detail(gallery_profession_detail_id)
+   else:_gallery_render()
  if city.maintenance_revision!=maintenance_before:_save_now()
  save_elapsed+=delta
  if persistence_enabled and save_elapsed>=5.0 and not saves.blocked:
@@ -1788,11 +1789,14 @@ func _refresh():
  happiness_label.text="Happiness  %d/%d"%[mini(city.placed_happiness(),city.happiness_cap()),city.happiness_cap()]
  happiness_label.tooltip_text="Placed happiness: %d · Discount: %.2f%%"%[city.placed_happiness(),city.happiness_discount()*100]
  tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
- ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else "%ds"%ceili(city.remaining)]
+ ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else ("%d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "%ds"%ceili(city.remaining))]
  shuttle_button.text="Shuttle %d/%d"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
  if is_instance_valid(tenant_detail) and tenant_detail.visible:_refresh_tenant_detail()
  if is_instance_valid(vacancy_panel) and vacancy_panel.visible:_refresh_vacancies()
  if sheet_kind=="build":_refresh_build_cards()
+ if sheet_kind=="gallery" and gallery_view=="Professions" and gallery_known_count!=city.known.size():
+  if gallery_profession_detail_id!="":_gallery_profession_detail(gallery_profession_detail_id)
+  else:_gallery_render()
  if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
  if sheet_kind=="workplace":_refresh_workplace();return

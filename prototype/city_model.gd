@@ -38,6 +38,8 @@ var clones:Array[Dictionary] = []
 var known:Dictionary = {"Mayor":true,"Secretary":true}
 var recipes:Dictionary = {}
 var profession_records:Dictionary={}
+var profession_formulas:Dictionary={}
+var pending_splices:Array[Dictionary]=[]
 var creature_catalog:Dictionary={}
 var exchange_catalog:Dictionary={}
 var creature_discovered:Dictionary={}
@@ -68,11 +70,10 @@ func _init():
  name_rng.randomize();maintenance_rng.randomize()
  profession_categories=JSON.parse_string(FileAccess.get_file_as_string("res://data/profession_categories.json"))
  var rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/recipes.json"))
- profession_records["PG001"]={"id":"PG001","job":"Mayor","a":"","b":""}
- profession_records["PG002"]={"id":"PG002","job":"Secretary","a":"","b":""}
  for r in rows:
   recipes[pair_key(r.a,r.b)] = r.job
   profession_records[r.id]=r
+  profession_formulas[r.job]=r
  var collection=JSON.parse_string(FileAccess.get_file_as_string("res://data/collection.json"))
  for card in collection.creatures:creature_catalog[card.id]=card
  for exchange in collection.exchanges:exchange_catalog[exchange.id]=exchange
@@ -132,6 +133,20 @@ func door_tile(b:Dictionary)->Vector2i:
 func entrance_road(b:Dictionary)->Vector2i:
  return door_tile(b)+DIRS[b.face]
 
+# Access is distinct from the visible door connection. Any shared edge of the
+# actual occupied footprint can reach a road, including rear/side edges.
+func road_access_cells(b:Dictionary,network:Dictionary)->Array[Vector2i]:
+ var result:Array[Vector2i]=[]
+ var cells=building_cells(b)
+ for p in cells:
+  for direction in DIRS:
+   var q:Vector2i=p+direction
+   if not cells.has(q) and network.has(q) and not result.has(q):result.append(q)
+ return result
+
+func has_road_access(b:Dictionary,network:Dictionary)->bool:
+ return not road_access_cells(b,network).is_empty()
+
 func building_at(p:Vector2i)->int:
  for i in range(buildings.size()):
   var b=buildings[i]
@@ -175,9 +190,15 @@ func residents(i:int)->Array[int]:
   if clones[j].get("home",-1)==i:result.append(j)
  return result
 
+func reserved_beds(i:int)->int:
+ var count=0
+ for splice_job in pending_splices:
+  if splice_job.home==i:count+=1
+ return count
+
 func free_home(exclude:int=-1)->int:
  for i in range(buildings.size()):
-  if i!=exclude and is_residence(i) and buildings[i].remaining<=0 and residents(i).size()<SPECS[buildings[i].kind].beds:return i
+  if i!=exclude and is_residence(i) and buildings[i].remaining<=0 and residents(i).size()+reserved_beds(i)<SPECS[buildings[i].kind].beds:return i
  return -1
 
 func housing_bonus(c:Dictionary)->int:
@@ -229,7 +250,7 @@ func transfer_error(j:int,destination:int)->String:
   return ""
  if not is_residence(destination):return "Select a residence."
  if buildings[destination].remaining>0:return "Residence is under construction."
- if residents(destination).size()>=SPECS[buildings[destination].kind].beds:return "Residence is full."
+ if residents(destination).size()+reserved_beds(destination)>=SPECS[buildings[destination].kind].beds:return "Residence is full."
  return ""
 
 func transfer_tenant(j:int,destination:int,seat:int=-1)->String:
@@ -251,6 +272,7 @@ func removal_error(i:int)->String:
  if not is_residence(i):return "Select a residence."
  if buildings[i].remaining>0:return "Construction in progress."
  if not residents(i).is_empty():return "Move all tenants out before removing this house."
+ if reserved_beds(i)>0:return "A bed is reserved for a clone currently splicing."
  return ""
 
 func remove_residence(i:int)->String:
@@ -261,6 +283,8 @@ func remove_residence(i:int)->String:
  for c in clones:
   if c.get("home",-1)>i:c.home-=1
   if c.building>i:c.building-=1
+ for splice_job in pending_splices:
+  if splice_job.home>i:splice_job.home-=1
  return ""
 
 
@@ -318,6 +342,8 @@ func remove_decoration(i:int)->String:
  for c in clones:
   if c.get("home",-1)>i:c.home-=1
   if c.building>i:c.building-=1
+ for splice_job in pending_splices:
+  if splice_job.home>i:splice_job.home-=1
  return ""
 
 func build_unlock_error(kind:String)->String:
@@ -339,7 +365,7 @@ func placement_error(kind:String,p:Vector2i,face:int)->String:
  if tile_used()+footprint_area(kind)>capacity: return "Not enough deployable capacity."
  for q in footprint_cells(kind,p,face):
   if not inside(q) or roads.has(q) or building_at(q)>=0: return "Footprint is blocked or outside map."
- if not is_decoration_kind(kind) and not roads.has(entrance_road({"pos":p,"size":s,"face":face})): return "Door must face an adjacent road. Rotate or choose another tile."
+ if not is_decoration_kind(kind) and not has_road_access({"kind":kind,"pos":p,"size":s,"face":face},roads): return "Building must share a side with a road."
  return ""
 
 func build(kind:String,p:Vector2i,face:int)->String:
@@ -363,8 +389,9 @@ func add_road(p:Vector2i)->String:
 
 func move_road(src:Vector2i,dst:Vector2i)->String:
  if not roads.has(src) or not inside(dst) or roads.has(dst) or building_at(dst)>=0: return "Invalid road move."
+ var after=roads.duplicate();after.erase(src);after[dst]=true
  for b in buildings:
-  if not is_decoration_kind(b.kind) and entrance_road(b)==src: return "Keep the building's entrance connected. Choose a different road."
+  if not is_decoration_kind(b.kind) and not has_road_access(b,after):return "Keep every building connected to a road."
  roads.erase(src)
  roads[dst]=true
  terrain.erase(dst)
@@ -477,7 +504,7 @@ func rotate_workplace(i:int)->String:
   for y in range(size.y):
    var p:Vector2i=b.pos+Vector2i(x,y)
    if not inside(p) or roads.has(p) or (building_at(p)>=0 and building_at(p)!=i):return "Rotated footprint is blocked."
- if not roads.has(entrance_road({"pos":b.pos,"size":size,"face":face})):return "Door must face an adjacent road."
+ if not has_road_access({"kind":b.kind,"pos":b.pos,"size":size,"face":face},roads):return "Building must share a side with a road."
  b.face=face;b.size=size
  for x in range(size.x):
   for y in range(size.y):terrain.erase(b.pos+Vector2i(x,y))
@@ -503,6 +530,8 @@ func sell_workplace(i:int)->String:
  for c in clones:
   if c.get("home",-1)>i:c.home-=1
   if c.building>i:c.building-=1
+ for splice_job in pending_splices:
+  if splice_job.home>i:splice_job.home-=1
  return ""
 
 func random_tenant_name()->String:
@@ -620,7 +649,7 @@ func tenant_earnings(j:int,multiplier:float=-1.0,ignore_timer:bool=false,ignore_
  var c=clones[j];var i:int=c.building
  if not is_residence(c.get("home",-1)) or i<0 or i>=buildings.size():return result
  var b=buildings[i]
- if b.remaining>0 or not roads.has(entrance_road(b)) or (not ignore_timer and work_remaining(i)<=0):return result
+ if b.remaining>0 or not has_road_access(b,roads) or (not ignore_timer and work_remaining(i)<=0):return result
  var slots=SPECS[b.kind].slots
  if not slots.has(c.job):return result
  result.base=float(slots[c.job][1])
@@ -712,11 +741,12 @@ func advance_offline(elapsed:float)->float:
   var step=left
   for b in buildings:
    if b.remaining>0:step=minf(step,b.remaining)
-  step=_repair_boundary(step)
+  step=_splice_boundary(_repair_boundary(step))
   earned+=_earn_for(step,OFFLINE_RATE)
   advance_survey(step)
   _advance_construction(step)
   _advance_blanks(step)
+  _advance_splices(step)
   _advance_repairs(step)
   left-=step
  return earned
@@ -730,11 +760,11 @@ func _advance_construction(step:float):
    if b.remaining==0 and b.kind==DUPLICATE_UNLOCK_BUILDING:duplicate_unlocked=true
 
 func _advance_blanks(step:float):
- while ready_count<3 and step>=remaining:
+ while lab_occupied()<3 and step>=remaining:
   step-=remaining
   ready_count+=1
-  remaining=0.0 if ready_count==3 else clone_seconds()
- if ready_count<3:remaining-=step
+  remaining=0.0 if lab_occupied()==3 else clone_seconds()
+ if lab_occupied()<3:remaining-=step
 
 func clone_seconds()->float:
  var p=clones.size()
@@ -749,7 +779,7 @@ func clone_seconds()->float:
 
 func blank_error()->String:
  if ready_count<=0:return "Wait for a ready blank clone."
- if clones.size()>=housing() or free_home()<0:return "Build another residence first."
+ if clones.size()+pending_splices.size()>=housing() or free_home()<0:return "Build another residence first."
  return ""
 
 func profession_stats(job:String)->Dictionary:
@@ -949,44 +979,56 @@ func splice_category_available(category:String,partner:String="")->bool:
   if splice_available(job,partner):return true
  return false
 
+func splice_seconds(job:String)->float:
+ return float(profession_formulas.get(job,{}).get("seconds",0))
+
+func lab_occupied()->int:
+ return ready_count+pending_splices.size()
+
 func splice_preview(a:String,b:String)->Dictionary:
  # Unknown results are deliberately not exposed to the display.
  if not known.has(a) or not known.has(b):return {"status":"locked","job":"","error":"Discover both genes first."}
  var job:String=recipes.get(pair_key(a,b),"")
  if job=="":return {"status":"invalid","job":"","error":"No compatible gene combination."}
- return {"status":"known" if known.has(job) else "new","job":job if known.has(job) else "","error":blank_error()}
+ return {"status":"known" if known.has(job) else "new","job":job if known.has(job) else "","error":blank_error(),"seconds":splice_seconds(job)}
 
 func splice(a:String,b:String)->String:
  if not known.has(a) or not known.has(b):return "Discover both genes first."
- var job=recipes.get(pair_key(a,b),"")
+ var job:String=recipes.get(pair_key(a,b),"")
  if job=="":return "No compatible gene combination."
- return produce(job)
-
-func produce(job:String)->String:
  var error=blank_error()
  if error!="":return error
- if not profession_categories.has(job):return "Unknown profession."
  var home=free_home()
  ready_count-=1
- var is_new=not known.has(job)
- known[job]=true
- clones.append({"job":job,"building":-1,"home":home,"name":random_tenant_name()})
- if remaining<=0:remaining=clone_seconds()
- return ("Discovered " if is_new else "Produced ")+job+"!"
+ pending_splices.append({"job":job,"home":home,"remaining":splice_seconds(job)})
+ return "Splicing started."
 
-func reproduce(job:String)->String:
- if not known.has(job):return "Discover this profession first."
- return produce(job)
+func _splice_boundary(step:float)->float:
+ for splice_job in pending_splices:
+  step=minf(step,splice_job.remaining)
+ return step
+
+func _advance_splices(step:float):
+ for i in range(pending_splices.size()-1,-1,-1):
+  var task=pending_splices[i]
+  task.remaining=maxf(0.0,task.remaining-step)
+  if task.remaining>0:continue
+  known[task.job]=true
+  clones.append({"job":task.job,"building":-1,"home":task.home,"name":random_tenant_name()})
+  pending_splices.remove_at(i)
+ # A completed splice frees its capsule; restart blank growth if all slots were occupied.
+ if lab_occupied()<3 and remaining<=0:remaining=clone_seconds()
 
 func advance(delta:float)->void:
  # Tiny fixed slices preserve construction-completion income boundaries.
  while delta>0.00001:
   if maintenance_wait<=0:_roll_incident()
-  var step:float=_repair_boundary(minf(minf(delta,0.25),maintenance_wait))
+  var step:float=_splice_boundary(_repair_boundary(minf(minf(delta,0.25),maintenance_wait)))
   _earn_for(step,1.0)
   advance_survey(step)
   _advance_construction(step)
   _advance_blanks(step)
+  _advance_splices(step)
   _advance_repairs(step)
   maintenance_wait=maxf(0.0,maintenance_wait-step)
   if maintenance_wait<=0:_roll_incident()

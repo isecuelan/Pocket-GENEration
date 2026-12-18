@@ -4,7 +4,7 @@ const Model=preload("res://city_model.gd")
 const VERSION=1
 const MAGIC="PGSAVE01"
 const MAX_BYTES=16*1024*1024
-const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait","gene_shards","daily_claim_count","daily_last_day","achievement_claims","energize_cooldown"]
+const FIELDS=["coins","capacity","roads","terrain","buildings","clones","known","creature_discovered","creature_inventory","card_claims","active_survey","survey_serial","exchange_history","exchange_transactions","name_edit_unlocked","ready_count","remaining","pending_splices","roads_unlocked","expansion_count","duplicate_unlocked","maintenance_wait","gene_shards","daily_claim_count","daily_last_day","achievement_claims","energize_cooldown"]
 var directory:String
 var generation:int=0
 var current_slot:int=-1
@@ -44,7 +44,7 @@ static func restore(state:Variant)->Model:
  if not state.has("maintenance_wait"):
   state=state.duplicate(true);state["maintenance_wait"]=Model.INCIDENT_FIRST
  # Optional additions to existing schema 1. New fields migrate without affecting balances.
- var reward_defaults={"gene_shards":0,"daily_claim_count":0,"daily_last_day":-1,"achievement_claims":{},"energize_cooldown":0.0}
+ var reward_defaults={"gene_shards":0,"daily_claim_count":0,"daily_last_day":-1,"achievement_claims":{},"energize_cooldown":0.0,"pending_splices":[]}
  for key in reward_defaults:
   if not state.has(key):
    state=state.duplicate(true);state[key]=reward_defaults[key]
@@ -55,7 +55,9 @@ static func restore(state:Variant)->Model:
   if not state.has(k):return null
  if not _number(state.maintenance_wait,0,Model.INCIDENT_MAX_GAP) or not _number(state.energize_cooldown,0,Model.ENERGY_COOLDOWN):return null
  if not _number(state.coins) or not _integer(state.capacity,30) or not _integer(state.expansion_count) or state.capacity!=30+state.expansion_count*10:return null
- if not _integer(state.ready_count,0,3) or not _number(state.remaining,0,7200) or (state.ready_count==3 and state.remaining!=0) or (state.ready_count<3 and state.remaining<=0):return null
+ if not state.pending_splices is Array or not _integer(state.ready_count,0,3) or not _number(state.remaining,0,7200):return null
+ var lab_total:int=state.ready_count+state.pending_splices.size()
+ if lab_total>3 or (lab_total==3 and state.remaining!=0) or (lab_total<3 and state.remaining<=0):return null
  if not state.roads_unlocked is bool or not state.duplicate_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
  for k in ["roads","terrain","known","creature_discovered","creature_inventory","card_claims","active_survey","exchange_history","exchange_transactions"]:
   if not state[k] is Dictionary:return null
@@ -80,7 +82,7 @@ static func restore(state:Variant)->Model:
    if not city.inside(p) or occupied.has(p):return null
    occupied[p]=true;used+=1
   if not Model.is_decoration_kind(b.kind):
-   if not state.roads.has(city.entrance_road(b)):return null
+   if not city.has_road_access(b,state.roads):return null
    if not spec.has("beds") and kinds.has(b.kind) and (not state.duplicate_unlocked or b.kind in ["Town Hall","Genesis Lab"] or spec.get("utility",false)):return null
   kinds[b.kind]=true
   if spec.has("beds"):
@@ -124,6 +126,14 @@ static func restore(state:Variant)->Model:
    slots[key]=int(slots.get(key,0))+1
    if slots[key]>req[c.job][0]:return null
  if state.clones.size()<2:return null
+ for task in state.pending_splices:
+  if not task is Dictionary or not task.get("job") is String or not city.profession_formulas.has(task.job):return null
+  var formula=city.profession_formulas[task.job]
+  if not state.known.has(formula.a) or not state.known.has(formula.b):return null
+  if not _number(task.get("remaining"),0,city.splice_seconds(task.job)) or task.remaining<=0 or not _integer(task.get("home"),0,state.buildings.size()-1):return null
+  var h=state.buildings[task.home]
+  homes[task.home]=int(homes.get(task.home,0))+1
+  if h.remaining>0 or homes[task.home]>Model.SPECS[h.kind].get("beds",0):return null
  for id in state.creature_discovered:
   if not city.creature_catalog.has(id) or not state.creature_discovered[id] is String:return null
  for id in state.creature_inventory:
@@ -161,6 +171,7 @@ static func restore(state:Variant)->Model:
   var v=state[k]
   if k=="buildings":city.buildings.assign(v.duplicate(true))
   elif k=="clones":city.clones.assign(v.duplicate(true))
+  elif k=="pending_splices":city.pending_splices.assign(v.duplicate(true))
   else:city.set(k,v.duplicate(true) if v is Dictionary or v is Array else v)
  return city
 
