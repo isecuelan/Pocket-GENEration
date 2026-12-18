@@ -25,7 +25,8 @@ const Catalog=preload("res://building_catalog.gd")
 const WORK_SECONDS=Catalog.WORK_SECONDS
 const OFFLINE_RATE=0.7
 const WORKPLACE_REFUND_RATE=0.5
-const MAINTENANCE_RATE=0.5
+const UNREPAIRED_RATE=0.25
+const REPAIRING_RATE=0.4
 const REPAIR_RATE=0.002
 const REPAIR_SECONDS=60.0
 const INCIDENT_FIRST=600.0
@@ -616,7 +617,8 @@ func workplace_issue_error(i:int)->String:
  return "Wait for the repair to finish." if issue.paid else "Repair the workplace first."
 
 func maintenance_factor(i:int)->float:
- return 1.0 if maintenance_state(i).is_empty() else MAINTENANCE_RATE
+ var issue=maintenance_state(i)
+ return 1.0 if issue.is_empty() else (REPAIRING_RATE if issue.paid else UNREPAIRED_RATE)
 
 func repair_fee(kind:String,workers:int)->int:
  return roundi(float(SPECS[kind].cost)*REPAIR_RATE*workers)
@@ -741,14 +743,14 @@ func energize_targets()->Array[int]:
  var targets:Array[int]=[]
  for i in range(buildings.size()):
   var b=buildings[i]
-  if workplace_issue_error(i)=="" and workplace_income(i,true,true)>0 and work_remaining(i)<float(WORK_SECONDS.get(b.kind,3600)):
+  if workplace_income(i,true,true)>0 and work_remaining(i)<float(WORK_SECONDS.get(b.kind,3600)):
    targets.append(i)
  return targets
 
 func energize_error()->String:
  if not completed_building(ENERGY_BUILDING):return "Complete "+ENERGY_BUILDING+" first."
  if energize_cooldown>0:return "Citywide energize is cooling down."
- if energize_targets().is_empty():return "No healthy staffed workplaces need energizing."
+ if energize_targets().is_empty():return "All staffed workplaces already energized."
  return ""
 
 func energize_all()->String:
@@ -764,7 +766,7 @@ func advance_energize(seconds:float)->void:
 
 func restart_work(i:int)->String:
  if i<0 or i>=buildings.size() or SPECS[buildings[i].kind].slots.is_empty():return "Select a workplace."
- if workplace_issue_error(i)!="":return workplace_issue_error(i)
+ # Energizing is the maintenance-lock exception; actual earnings stay reduced.
  if work_remaining(i)>0:return "Work session still active."
  if workplace_income(i,true)<=0:return "Assign workers and connect the building first."
  buildings[i].work_left=float(WORK_SECONDS.get(buildings[i].kind,3600))

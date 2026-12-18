@@ -679,7 +679,7 @@ func _refresh_tenant_detail():
  detail_workplace.text="Workplace: "+(city.workplace_label(c.building) if c.building>=0 and c.building<city.buildings.size() else "Unemployed")
  detail_earnings.text="%s (+%s) coins/sec"%[_rate_text(wage.base),_rate_text(wage.housing+wage.full_staff)]
  detail_bonus.text="Home +%s · Fully staffed +%s"%[_rate_text(wage.housing),_rate_text(wage.full_staff)]
- if not city.maintenance_state(c.building).is_empty():detail_bonus.text+=" · Maintenance −50%"
+ if not city.maintenance_state(c.building).is_empty():detail_bonus.text+=" · Maintenance −%d%%"%roundi(100*(1-city.maintenance_factor(c.building)))
  detail_find_button.disabled=city.workplace_issue_error(c.building)!=""
  detail_find_button.tooltip_text=city.workplace_issue_error(c.building)
 
@@ -721,7 +721,7 @@ func _refresh_vacancies():
   var b:Button=vacancy_buttons[item.building]
   b.text="%s%s · %d vacant · %s coins/sec\n%s"%[item.name,item.location,item.vacant,_rate_text(item.rate),action if item.error=="" else item.error]
   b.disabled=item.error!=""
-  if item.maintenance:b.text+=" · Half income"
+  if item.maintenance:b.text+=" · %d%% income"%roundi(100*city.maintenance_factor(item.building))
 
 func _close_vacancy():
  if not is_instance_valid(vacancy_panel):return
@@ -1099,7 +1099,7 @@ func _refresh_repair():
  if changed:_resize_workplace(active)
  if not active:return
  workplace_repair_button.icon=maintenance_icons.get(str(issue.issue).to_lower())
- workplace_repair_button.text="%s · 50%% income\n%s"%[str(issue.issue).capitalize(),"Repairing · "+_lab_time(issue.remaining) if issue.paid else "Repair · "+_format(issue.fee)+" coins"]
+ workplace_repair_button.text="%s · %d%% income\n%s"%[str(issue.issue).capitalize(),roundi(100*city.maintenance_factor(selected)),"Repairing · "+_lab_time(issue.remaining) if issue.paid else "Repair · "+_format(issue.fee)+" coins"]
  workplace_repair_button.disabled=city.repair_error(selected)!=""
  workplace_repair_button.tooltip_text="Repair continues for 60 seconds; income reduced until complete." if issue.paid else ("Not enough coins" if workplace_repair_button.disabled else "Fee based on %d assigned workers at incident onset."%issue.workers)
 
@@ -1120,8 +1120,8 @@ func _refresh_workplace():
    var targets=city.energize_targets()
    can_restart=city.energize_error()==""
    workplace_timer.text="Energize all · %d workplaces"%targets.size() if city.energize_cooldown<=0 else "Cooldown · "+_work_time(city.energize_cooldown)
-   if targets.is_empty() and city.energize_cooldown<=0:workplace_timer.text="No healthy workplaces need energizing"
-   workplace_timer.tooltip_text="Refills healthy staffed workplaces only. Repair damaged workplaces first."
+   if targets.is_empty() and city.energize_cooldown<=0:workplace_timer.text="All staffed workplaces energized"
+   workplace_timer.tooltip_text="Refills staffed workplaces including damaged ones. Maintenance earnings remain reduced."
   else:workplace_timer.text="Name customization unlocked"
  workplace_timer.disabled=not can_restart
  if b.remaining>0:
@@ -1130,9 +1130,7 @@ func _refresh_workplace():
  _refresh_repair()
  var lock=city.workplace_issue_error(selected)
  var locked=lock!=""
- if locked and left<=0:workplace_timer.text="Repair required · Work paused"
- workplace_timer.disabled=workplace_timer.disabled or locked
- if not utility:workplace_timer.tooltip_text=lock
+ if not utility:workplace_timer.tooltip_text=("Energize at %d%% income; repair separately."%roundi(100*city.maintenance_factor(selected))) if locked else ""
  workplace_rotate.disabled=b.remaining>0 or locked
  workplace_rotate.tooltip_text=lock
  workplace_move.disabled=locked
@@ -2130,7 +2128,7 @@ func _draw():
   if city.is_decoration(i):label+=" · +%d"%Model.SPECS[b.kind].happiness
   elif b.kind=="Genesis Lab":label=_lab_map_label()
   elif city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
-  elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=(" · Repair first" if city.workplace_issue_error(i)!="" else " · Tap to work")
+  elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=" · Tap to work"
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
@@ -2201,7 +2199,7 @@ func _map_click(pos:Vector2):
   return
  var i=city.building_at(p)
  if i>=0:
-  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0 and city.workplace_issue_error(i)=="":city.restart_work(i);_save_now()
+  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:city.restart_work(i);_save_now()
   _open_workplace(i)
  elif city.roads.has(p):_open_road(p)
 
