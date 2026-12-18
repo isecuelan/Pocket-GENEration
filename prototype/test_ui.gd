@@ -366,7 +366,7 @@ func run():
  ui.lab_pickers[0].buttons["Mayor"].pressed.emit()
  ui.lab_pickers[1].buttons["Administration"].pressed.emit();ui.lab_pickers[1].buttons["Secretary"].pressed.emit()
  check(ui.lab_pickers[1].buttons.size()==2 and ui.lab_pickers[1].buttons["Mayor"].get_theme_stylebox("normal").border_color!=Color("ffe19c") and ui.lab_pickers[1].buttons["Secretary"].get_theme_stylebox("normal").border_color==Color("ffe19c"),"second picker also preserves both boxes and selected border")
- check(ui.lab_preview.text.contains("???") and not ui.lab_preview.text.contains("Merchant") and ui.lab_action.disabled and ui.lab_notice.text.contains("residence"),"unknown result hidden; full housing blocks confirm")
+ check(ui.lab_preview.text=="???" and ui.lab_preview_status.text=="Undiscovered Profession" and ui.lab_preview_status.visible and ui.lab_action.disabled and ui.lab_notice.text.contains("residence"),"unknown result hidden; full housing blocks confirm")
  ui.lab_action.pressed.emit()
  check(ui.city.ready_count==3 and ui.city.clones.size()==old_count and not ui.city.known.has("Merchant") and ui.sheet_kind=="lab_splice","forced disabled action still preserves blank and stays on table")
  ui.lab_back.pressed.emit()
@@ -406,7 +406,7 @@ func run():
  check(ui.lab_pickers[1].buttons["Secretary"].modulate==Color("bde5a2") and ui.lab_pickers[1].buttons["Mayor"].modulate==Color("bde5a2"),"Mayor and Secretary remain globally highlighted even with Merchant selected")
  check(ui.lab_pickers[1].rows.get_child(0).text=="Mayor" and ui.lab_pickers[1].rows.get_child(1).text=="Secretary","stable globally available alphabetical order regardless of opposite selection")
  ui.lab_pickers[1].buttons["Mayor"].pressed.emit()
- check(ui.lab_preview.text=="No compatible combination" and ui.lab_action.disabled,"globally highlighted Merchant and Mayor still fail invalid pair")
+ check(ui.lab_preview.text=="No compatible combination" and not ui.lab_preview_status.visible and ui.lab_action.disabled,"globally highlighted Merchant and Mayor still fail invalid pair")
  var before_invalid=ui.city.ready_count
  ui.lab_action.pressed.emit()
  check(ui.city.ready_count==before_invalid and ui.city.pending_splices.is_empty(),"invalid highlighted pair cannot consume a ready clone")
@@ -420,7 +420,9 @@ func run():
  check(ui.lab_pickers[1].rows.get_child(0).text=="Mayor" and ui.lab_pickers[1].rows.get_child(1).text=="Secretary","clearing partner leaves global ordering unchanged")
  check(ui.lab_pickers[0].category=="" and ui.lab_pickers[0].selected=="" and ui.lab_pickers[1].buttons["Mayor"].modulate==Color("bde5a2"),"back clears selection without changing other picker availability")
  ui.lab_pickers[0].buttons["Administration"].pressed.emit();ui.lab_pickers[0].buttons["Mayor"].pressed.emit();ui.lab_pickers[1].buttons["Secretary"].pressed.emit()
- check(ui.lab_preview.text.contains("Merchant") and not ui.lab_preview.text.contains("???"),"known recipe shown after both genes selected")
+ check(ui.lab_preview.text=="Merchant" and ui.lab_preview_status.text=="Discovered" and ui.lab_preview_status.visible,"known recipe shown on two lines after both genes selected")
+ await process_frame;await process_frame
+ check(ui.lab_preview.get_theme_font_size("font_size")>ui.lab_preview_status.get_theme_font_size("font_size") and ui.lab_preview_status.get_global_rect().position.y>=ui.lab_preview.get_global_rect().end.y and absf(ui.lab_preview.get_global_rect().get_center().x-ui.lab_preview_status.get_global_rect().get_center().x)<1.1,"large centered profession name above smaller centered status")
  check(ui.lab_action.text.contains("00:20"),"duplicate recipe shows profession duration")
  ui.lab_action.pressed.emit()
  check(ui.city.clones.size()==3 and ui.city.known.size()==3 and ui.city.pending_splices.size()==1 and ui.sheet_kind=="lab","same recipe starts duplicate splice")
@@ -432,7 +434,7 @@ func run():
  check(ui.lab_action.disabled and ui.lab_notice.text.contains("residence"),"housing gates further production")
  ui.lab_pickers[1].back.pressed.emit()
  ui.lab_pickers[1].buttons["Business"].pressed.emit();ui.lab_pickers[1].buttons["Merchant"].pressed.emit()
- check(ui.lab_preview.text=="No compatible combination" and ui.lab_action.disabled,"incompatible pair visibly blocked")
+ check(ui.lab_preview.text=="No compatible combination" and not ui.lab_preview_status.visible and ui.lab_action.disabled,"incompatible pair visibly blocked")
  await process_frame
  check(ui.lab_action.get_global_rect().end.x<=ui.sheet.get_global_rect().end.x and ui.lab_back.get_global_rect().end.y<=ui.sheet.get_global_rect().end.y,"lab action and back stay inside popup")
  var before_close=ui.city.ready_count
@@ -982,6 +984,41 @@ func run():
 
  ui.origin-=Vector2(13,21)
 
+ # Reproduce the real long-text shard quote (not just the short dummy prompt).
+ ui._close_sheet();ui.city=load("res://city_model.gd").new()
+ ui.city.build("Basic Residence",Vector2i(0,2),3);ui.city.advance(90)
+ check(ui.city.splice("Mayor","Mayor")=="Splicing started.","real pending splice fixture for quote")
+ var pending_slot=0
+ for slot in range(3):
+  if ui.city.lab_slots()[slot].status=="splicing":pending_slot=slot
+ check(ui.city.build("Basic Residence",Vector2i(7,2),3)=="","construction quote fixture beside road")
+ var construction_idx=ui.city.buildings.size()-1
+ var quotes=[
+  ["Finish splicing",func():ui._open_lab(2);ui._select_lab_capsule(pending_slot)],
+  ["Finish construction",func():ui._open_construction_finish(construction_idx)],
+  ["Discounted expansion",func():ui._open_expansion();ui._confirm_shard_expansion()],
+  ["Convert Gene Shards",func():ui._open_shop();ui._confirm_conversion(1)],
+  ["Open premium pack",func():ui._open_packs();ui._confirm_pack("Shop")]
+ ]
+ for screen in [Vector2i(360,640),Vector2i(477,839),Vector2i(720,1600),Vector2i(1200,1600)]:
+  root.size=screen
+  await process_frame;await process_frame
+  for entry in quotes:
+   ui._open_gallery() # Transition from wide menu to compact quote.
+   entry[1].call()
+   await process_frame
+   var panel_bounds=ui.sheet.get_global_rect()
+   var body_bounds=ui.sheet_content.get_global_rect()
+   var scroll_bounds=ui.sheet_scroll.get_global_rect()
+   var desc=ui.sheet_content.get_child(0)
+   var correct=ui.sheet_kind=="premium_confirm" and ui.sheet_title.text==entry[0]
+   check(correct and centered(ui.sheet,ui.size) and absf(ui.sheet.size.x-400)<1.1 and body_bounds.position.x>=panel_bounds.position.x and body_bounds.end.x<=panel_bounds.end.x and scroll_bounds.end.x<=panel_bounds.end.x,str(screen)+" "+entry[0]+" first-frame width and center")
+   check(desc is Label and desc.get_line_count()>=2 and desc.get_global_rect().end.x<=panel_bounds.end.x and ui.premium_confirm_button.get_global_rect().end.y<=scroll_bounds.end.y and ui.premium_back_button.get_global_rect().end.y<=scroll_bounds.end.y,str(screen)+" "+entry[0]+" wrapped quote and both actions fully visible")
+   await process_frame;await process_frame
+   check(correct and is_instance_valid(ui.premium_confirm_button) and centered(ui.sheet,ui.size) and ui.sheet_content.get_global_rect().end.x<=ui.sheet.get_global_rect().end.x and ui.premium_confirm_button.disabled,str(screen)+" "+entry[0]+" settled quote with insufficient shards")
+   if correct and is_instance_valid(ui.premium_back_button):ui.premium_back_button.pressed.emit()
+ root.size=Vector2i(540,960)
+ await process_frame;await process_frame
  ui.set_process(true)
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)

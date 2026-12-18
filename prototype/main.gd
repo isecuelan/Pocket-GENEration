@@ -193,6 +193,7 @@ var lab_known_count=-1
 var gallery_known_count=-1
 var gallery_profession_detail_id=""
 var lab_preview:Label
+var lab_preview_status:Label
 var lab_action:Button
 var lab_notice:Label
 var lab_result:Label
@@ -255,10 +256,18 @@ func _style(bg_color:Color,border_color:Color=Color.TRANSPARENT,r:int=8)->StyleB
  return s
 
 func _label(parent:Node,t:String,sz:int=17,color:Color=Color("e9f4eb"))->Label:
- var l=Label.new();l.text=t;l.add_theme_font_size_override("font_size",sz);l.add_theme_color_override("font_color",color);parent.add_child(l);return l
+ var l=Label.new()
+ # Set wrapping before text is measured or attached, so long text never
+ # advertises a single-line minimum width to the modal container.
+ if parent==sheet_content:
+  l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  l.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ l.add_theme_font_size_override("font_size",sz);l.add_theme_color_override("font_color",color);l.text=t;parent.add_child(l);return l
 
 func _button(parent:Node,t:String,cb:Callable)->Button:
- var b=Button.new();b.text=t;b.custom_minimum_size.y=42;b.add_theme_font_size_override("font_size",16)
+ var b=Button.new()
+ if parent==sheet_content:b.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ b.text=t;b.custom_minimum_size.y=42;b.add_theme_font_size_override("font_size",16)
  b.add_theme_stylebox_override("normal",_style(Color("28433b"),Color("496858")))
  b.add_theme_stylebox_override("hover",_style(Color("35554a"),Color("88aa86")))
  b.add_theme_stylebox_override("pressed",_style(Color("456d58"),Color("c4dcb0")))
@@ -326,7 +335,7 @@ func _ui():
  _button(zoom_controls,"+",func():_zoom_at(1.18,size/2.0-Vector2(0,30)))
  var status=HBoxContainer.new();status.position=Vector2(70,124);status.size.x=390;add_child(status)
  ready_label=_label(status,"",15,Color("afd8c5"))
- sheet=PanelContainer.new();sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
+ sheet=PanelContainer.new();sheet.clip_contents=true;sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
  sheet.resized.connect(_recenter_sheet);_recenter_sheet()
  var layout=VBoxContainer.new();layout.add_theme_constant_override("separation",4);sheet.add_child(layout)
  normal_sheet_header=HBoxContainer.new();layout.add_child(normal_sheet_header)
@@ -521,10 +530,14 @@ func _clear_sheet(kind:String,title:String):
  normal_sheet_header.visible=not residential and not workplace;residential_header.visible=residential;workplace_header.visible=workplace
  sheet_scroll.custom_minimum_size=Vector2(366 if house_popup else 490,496 if residential else (186 if kind=="build" else 232))
  sheet_content.custom_minimum_size.x=354 if house_popup else 476
+ # Detach the previous menu before shrinking; do not let its old children
+ # dictate the new menu's minimum size for even one layout pass.
+ for child in sheet_content.get_children():sheet_content.remove_child(child);child.queue_free()
  var popup_size=HOUSE_POPUP_SIZE if residential else Vector2(400 if house_popup else 524,300)
  _set_sheet_geometry(popup_size)
+ sheet_scroll.size.x=popup_size.x-24.0
+ sheet_content.size.x=popup_size.x-24.0
  sheet_scroll.scroll_vertical=0
- for child in sheet_content.get_children():sheet_content.remove_child(child);child.queue_free()
  sheet.show()
 
 func _close_sheet():
@@ -1894,8 +1907,9 @@ func _open_lab_splice(slot:int):
  var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;genes.add_child(right)
  _label(right,"Gene B",13,Color("b0cec0"));gene_b=_create_lab_picker(right,1)
  _label(lab_splice_view,"Bright: new discovery  •  Dim: no new discovery",13,Color("b0cec0"))
- lab_preview=_label(lab_splice_view,"",18);lab_preview.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;lab_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- lab_preview.custom_minimum_size.y=48
+ var preview_group=VBoxContainer.new();preview_group.custom_minimum_size.y=54;preview_group.alignment=BoxContainer.ALIGNMENT_CENTER;preview_group.add_theme_constant_override("separation",0);lab_splice_view.add_child(preview_group)
+ lab_preview=_label(preview_group,"",24);lab_preview.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;lab_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ lab_preview_status=_label(preview_group,"",13,Color("b0cec0"));lab_preview_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;lab_preview_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  lab_action=_button(lab_splice_view,"Splice • 1 ready clone",_splice)
  lab_notice=_label(sheet_content,"",14,Color("f2d18a"));lab_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;lab_notice.custom_minimum_size.y=38
  lab_result=_label(sheet_content,"",15,Color("bde5a2"));lab_result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -2015,9 +2029,13 @@ func _refresh_lab():
  var a=_lab_selected_gene(0);var b=_lab_selected_gene(1)
  var preview=city.splice_preview(a,b)
  if a=="" or b=="":preview={"status":"unselected","job":"","error":"Select two professions."}
+ var has_result=preview.status in ["new","known"]
+ lab_preview.add_theme_font_size_override("font_size",24 if has_result else 17)
+ lab_preview_status.visible=has_result
+ lab_preview_status.text="Undiscovered Profession" if preview.status=="new" else "Discovered" if preview.status=="known" else ""
  if preview.status=="unselected":lab_preview.text="Select two professions"
- elif preview.status=="new":lab_preview.text="???  •  Undiscovered profession"
- elif preview.status=="known":lab_preview.text=preview.job+"  •  Discovered"
+ elif preview.status=="new":lab_preview.text="???"
+ elif preview.status=="known":lab_preview.text=preview.job
  else:lab_preview.text="No compatible combination"
  lab_action.disabled=preview.error!="" or not _valid_lab_selection()
  lab_action.text="Splice • "+_lab_time(preview.seconds) if preview.has("seconds") else "Splice • 1 ready clone"
