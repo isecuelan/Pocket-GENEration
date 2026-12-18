@@ -19,6 +19,9 @@ var offline_continue:Button
 var reset_confirm_button:Button
 var textures:Dictionary={}
 var mode="Inspect"
+var build_mode=false
+var build_button:Button
+var build_hint:Label
 var face=3
 var selected=-1
 var move_source=NO_TILE
@@ -229,12 +232,12 @@ func _button(parent:Node,t:String,cb:Callable)->Button:
  b.pressed.connect(cb);parent.add_child(b);return b
 
 func _icon_texture(kind:String)->ImageTexture:
- var paths={"shop":"<path d='M3 10l2-6h14l2 6M4 10v10h16V10M9 20v-6h6v6M3 10h18' />", "daily":"<rect x='3' y='8' width='18' height='12' rx='2'/><path d='M12 8v12M3 12h18M12 8C3 8 5 1 9 4l3 4c0 0 3-8 6-4 2 3-2 4-6 4' />", "gallery":"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M6 16l4-5 3 4 3-3 3 4M8 8h1'/>"}
+ var paths={"shop":"<path d='M3 10l2-6h14l2 6M4 10v10h16V10M9 20v-6h6v6M3 10h18' />", "daily":"<rect x='3' y='8' width='18' height='12' rx='2'/><path d='M12 8v12M3 12h18M12 8C3 8 5 1 9 4l3 4c0 0 3-8 6-4 2 3-2 4-6 4' />", "gallery":"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M6 16l4-5 3 4 3-3 3 4M8 8h1'/>", "build":"<path d='M14 6l4-4 4 4-4 4M14 6l-4-2-5 5 4 4 3-3m3 1L5 22l-3-3 10-11'/>"}
  var im=Image.new();im.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#bfe6d4' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'>"+paths[kind]+"</svg>")
  return ImageTexture.create_from_image(im)
 
 # Direct map-overlay buttons: no parent panel, fill, border, or button background.
-func _shortcut(t:String,kind:String,y:float)->Button:
+func _shortcut(t:String,kind:String,x:float)->Button:
  var b=Button.new();b.icon=_icon_texture(kind);b.accessibility_name=t
  b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
  b.flat=true;b.custom_minimum_size=Vector2(44,44)
@@ -245,8 +248,11 @@ func _shortcut(t:String,kind:String,y:float)->Button:
  for state in ["normal","hover","pressed","hover_pressed","disabled","focus"]:
   var empty=StyleBoxEmpty.new();empty.content_margin_left=4;empty.content_margin_right=4
   b.add_theme_stylebox_override(state,empty)
- b.pressed.connect(func():_open_quick(t));add_child(b)
- b.position=Vector2(12,y);b.size=b.get_combined_minimum_size()
+ if kind=="build":
+  b.toggle_mode=true;b.pressed.connect(_toggle_build_mode)
+ else:b.pressed.connect(func():_open_quick(t))
+ add_child(b)
+ b.position=Vector2(x,124);b.size=b.get_combined_minimum_size()
  return b
 
 func _filled_icon(path:String)->ImageTexture:
@@ -271,15 +277,20 @@ func _ui():
  var row2=HBoxContainer.new();row2.custom_minimum_size.y=36;hv.add_child(row2)
  happiness_label=_label(row2,"",17,Color("bde5a2"));happiness_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  tiles_button=_button(row2,"",_open_expansion);tiles_button.custom_minimum_size=Vector2(175,36)
- shop_button=_shortcut("Shop","shop",124)
- daily_button=_shortcut("Daily rewards","daily",shop_button.position.y+shop_button.size.y+6)
- gallery_button=_shortcut("Gallery","gallery",daily_button.position.y+daily_button.size.y+6)
+ shop_button=_shortcut("Shop","shop",12)
+ daily_button=_shortcut("Daily rewards","daily",62)
+ gallery_button=_shortcut("Gallery","gallery",112)
+ build_button=_shortcut("Build","build",162)
+ build_hint=_label(self,"Tap an empty tile to build",16,Color("f2d18a"))
+ build_hint.position=Vector2(114,252);build_hint.size=Vector2(312,28)
+ build_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ build_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE;build_hint.hide()
  var controls=HBoxContainer.new();controls.position=Vector2(420,184);add_child(controls)
  _button(controls,"−",func():_zoom_at(0.85,Vector2(270,450)))
  _button(controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
- var status=HBoxContainer.new();status.position=Vector2(170,124);status.size.x=350;add_child(status)
+ var status=HBoxContainer.new();status.position=Vector2(12,177);status.size.x=350;add_child(status)
  ready_label=_label(status,"",15,Color("afd8c5"))
- shuttle_button=_button(self,"Shuttle 0/6",_open_shuttle);shuttle_button.position=Vector2(170,160);shuttle_button.size=Vector2(150,42)
+ shuttle_button=_button(self,"Shuttle 0/6",_open_shuttle);shuttle_button.position=Vector2(12,207);shuttle_button.size=Vector2(150,42)
  sheet=PanelContainer.new();sheet.position=Vector2(8,597);sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
  var layout=VBoxContainer.new();layout.add_theme_constant_override("separation",4);sheet.add_child(layout)
  normal_sheet_header=HBoxContainer.new();layout.add_child(normal_sheet_header)
@@ -307,7 +318,7 @@ func _ui():
  sheet_scroll=ScrollContainer.new();sheet_scroll.custom_minimum_size=Vector2(490,232);sheet_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;layout.add_child(sheet_scroll)
  sheet_content=VBoxContainer.new();sheet_content.custom_minimum_size.x=476;sheet_content.add_theme_constant_override("separation",7);sheet_scroll.add_child(sheet_content)
  sheet.hide()
- toast=_label(self,"Tap an empty tile to build.",16,Color("f2d18a"));toast.position=Vector2(14,907);toast.size=Vector2(435,48);toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;toast.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ toast=_label(self,"",16,Color("f2d18a"));toast.position=Vector2(14,907);toast.size=Vector2(435,48);toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;toast.mouse_filter=Control.MOUSE_FILTER_IGNORE
  speed_label=_button(self,"Test",_open_test);speed_label.position=Vector2(464,907);speed_label.size=Vector2(64,42)
  rotate_button=_action("Rotate","<path d='M20 9a8 8 0 1 0 1 6M20 3v6h-6'/>",_rotate_blueprint)
  confirmation=_action("Confirm build","<path d='M4 12l5 5L20 6'/>",_confirm_build)
@@ -316,7 +327,28 @@ func _ui():
  _create_tenant_detail()
  _create_vacancy_panel()
 
+func _set_build_mode(enabled:bool,prompt:String="Tap an empty tile to build"):
+ build_mode=enabled
+ build_button.set_pressed_no_signal(enabled)
+ build_button.modulate=Color("ffe19c") if enabled else Color.WHITE
+ build_hint.text=prompt
+ build_hint.visible=enabled
+ queue_redraw()
+
+func _toggle_build_mode():
+ if build_mode:
+  _close_sheet()
+  toast.text=""
+ else:
+  _close_sheet()
+  _set_build_mode(true)
+  toast.text=""
+
+func _empty_build_tile(p:Vector2i)->bool:
+ return city.inside(p) and not city.roads.has(p) and city.building_at(p)<0
+
 func _clear_sheet(kind:String,title:String):
+ if kind!="build":_set_build_mode(false)
  gallery_exchange_token=""
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_repro_gene=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null;lab_repro_action=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
@@ -343,10 +375,13 @@ func _clear_sheet(kind:String,title:String):
 func _close_sheet():
  gallery_exchange_token=""
  _close_shuttle_tray();_close_vacancy();_close_tenant_detail();chosen_tenant=-1;transfer_clone=-1
- if Model.SPECS.has(mode) or mode in TERRAIN_OPTIONS or mode=="Move decoration":toast.text="Tap an empty tile to build."
+ if build_mode:toast.text=""
+ _set_build_mode(false)
  lab_selected_slot=-1;sheet.hide();sheet_kind="";mode="Inspect";selected=-1;target_tile=NO_TILE;move_source=NO_TILE;blueprint_selected=false;_hide_placement_actions();queue_redraw()
 
 func _open_build(p:Vector2i,category:String="Residential"):
+ if not _empty_build_tile(p):return
+ _set_build_mode(true)
  selected=-1;target_tile=p;mode="Inspect"
  _clear_sheet("build","Construction")
  build_grid=GridContainer.new();build_grid.columns=2;build_grid.add_theme_constant_override("h_separation",8);build_grid.add_theme_constant_override("v_separation",8);sheet_content.add_child(build_grid)
@@ -418,6 +453,7 @@ func _open_preview(kind:String):
  if not _can_choose(kind):return
  mode=kind
  sheet.hide();sheet_kind="";selected=-1;blueprint_selected=false
+ build_hint.text="Tap an empty tile to place "+("road" if kind=="New road" else kind.to_lower())
  build_cards.clear()
  if kind in TERRAIN_OPTIONS:
   target_tile=NO_TILE
@@ -433,7 +469,7 @@ func _hide_placement_actions():
 
 func _sync_placement_actions():
  _hide_placement_actions()
- if not Model.SPECS.has(mode) and mode not in TERRAIN_OPTIONS and mode not in ["Move tenant","Move decoration"]:return
+ if not Model.SPECS.has(mode) and mode not in TERRAIN_OPTIONS and mode not in ["Move tenant","Move decoration","Move road"]:return
  cancel_button.show()
  cancel_button.position=Vector2(476,238)
  if not Model.SPECS.has(mode) or not blueprint_selected:return
@@ -1007,6 +1043,7 @@ func _open_decoration(i:int):
  decoration_move_button=_button(sheet_content,"Move for free",func():
   if not city.is_decoration(selected):return
   sheet.hide();sheet_kind="";mode="Move decoration";target_tile=NO_TILE
+  _set_build_mode(true,"Tap an empty destination tile")
   _sync_placement_actions();_say("Tap a clear destination for the decoration.")
  )
  decoration_rotate_button=_button(sheet_content,"Rotate",func():
@@ -1034,7 +1071,7 @@ func _open_road(p:Vector2i):
  selected=-1;target_tile=p;mode="Inspect"
  _clear_sheet("road","Road")
  _label(sheet_content,"Existing road • move for free")
- _button(sheet_content,"Move road",func():move_source=p;sheet.hide();sheet_kind="";target_tile=NO_TILE;mode="Move road";_say("Tap an empty destination tile."))
+ _button(sheet_content,"Move road",func():move_source=p;sheet.hide();sheet_kind="";target_tile=NO_TILE;mode="Move road";_set_build_mode(true,"Tap an empty destination tile");_sync_placement_actions();_say("Tap an empty destination tile."))
 
 func _open_expansion():
  selected=-1;target_tile=NO_TILE;mode="Inspect";move_source=NO_TILE
@@ -1831,10 +1868,11 @@ func _draw():
  var visible_cells=_visible_grid_cells(visible_rect)
  # Undeveloped cells show a high-contrast diamond grid behind the actual terrain,
  # so the existing soil layers remain intact rather than being overdrawn.
- for p in visible_cells:
-  if occupied.has(p) or city.roads.has(p) or city.terrain_kind(p)!="":continue
-  var outline=diamond(center(p));outline.append(outline[0])
-  draw_polyline(outline,Color("507867"),1.0,true)
+ if build_mode:
+  for p in visible_cells:
+   if occupied.has(p) or city.roads.has(p) or city.terrain_kind(p)!="":continue
+   var outline=diamond(center(p));outline.append(outline[0])
+   draw_polyline(outline,Color("507867"),1.0,true)
  for p in visible_cells:
   var c=center(p)
   var i:int=occupied.get(p,-1)
@@ -1845,7 +1883,7 @@ func _draw():
   elif material!="":t=textures[material]
   if t==null:continue
   draw_texture_rect(t,Rect2(c-Vector2(64,32)*zoom,Vector2(128,76)*zoom),false)
-  if i<0 and not city.roads.has(p):
+  if build_mode and i<0 and not city.roads.has(p):
    var outline=diamond(c);outline.append(outline[0]);draw_polyline(outline,Color(0.11,0.27,0.18,0.68),1.2,true)
   if i>=0:
    var b=city.buildings[i]
@@ -1901,7 +1939,7 @@ func _zoom_at(factor:float,point:Vector2):
  origin=point+(origin-point)*(next/zoom);zoom=next;_sync_placement_actions();queue_redraw()
 
 func _map_click(pos:Vector2):
- if mode=="Inspect":
+ if mode=="Inspect" and not build_mode:
   for i in range(city.buildings.size()-1,-1,-1):
    if not city.maintenance_state(i).is_empty() and _maintenance_badge_rect(i).has_point(pos):
     _open_workplace(i);return
@@ -1931,12 +1969,15 @@ func _map_click(pos:Vector2):
   if err=="":_close_sheet();_say("Road moved.")
   else:_say(err)
   return
+ if build_mode:
+  if _empty_build_tile(p):_open_build(p)
+  else:toast.text="Choose an empty tile. Existing structures and roads cannot be built over."
+  return
  var i=city.building_at(p)
  if i>=0:
   if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:city.restart_work(i);_save_now()
   _open_workplace(i)
  elif city.roads.has(p):_open_road(p)
- else:_open_build(p)
 
 func _unhandled_input(event):
  # Mouse and single-finger touch (Godot mouse emulation) share the gesture path.
