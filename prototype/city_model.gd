@@ -257,6 +257,7 @@ func transfer_error(j:int,destination:int)->String:
  var home:int=clones[j].get("home",-1)
  if home==destination:return "Already at this destination."
  if destination==-1:
+  if workplace_issue_error(clones[j].building)!="":return workplace_issue_error(clones[j].building)
   if shuttle_passengers().size()>=SHUTTLE_CAPACITY:return "Shuttle is full."
   return ""
  if not is_residence(destination):return "Select a residence."
@@ -432,6 +433,7 @@ func assignment_error(i:int,j:int,job:String)->String:
  if i<0 or i>=buildings.size():return "Select a workplace."
  if j<0 or j>=clones.size():return "Select a clone."
  var b=buildings[i];var c=clones[j];var slots=SPECS[b.kind].slots
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
  if b.remaining>0:return "Construction is in progress."
  if not is_residence(c.get("home",-1)):return "Shuttle passengers cannot work."
  if c.building!=-1:return "Clone already has a workplace."
@@ -449,6 +451,8 @@ func employment_error(j:int,i:int)->String:
  if j<0 or j>=clones.size():return "Select a clone."
  if i<0 or i>=buildings.size():return "Select a workplace."
  var c=clones[j];var b=buildings[i];var slots=SPECS[b.kind].slots
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
+ if workplace_issue_error(c.building)!="":return workplace_issue_error(c.building)
  if not is_residence(c.get("home",-1)):return "Shuttle passengers cannot work."
  if not slots.has(c.job):return "Profession not required."
  if c.building==i:return "Current workplace."
@@ -488,10 +492,12 @@ func apply_or_transfer(j:int,i:int)->String:
 
 func resign_worker(i:int,j:int)->String:
  if j<0 or j>=clones.size() or clones[j].building!=i or i<0:return "Select an assigned worker."
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
  clones[j].building=-1
  return ""
 
 func assign_one(i:int)->String:
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
  for j in range(clones.size()):
   if assignment_error(i,j,clones[j].job)=="":
    assign_worker(i,j,clones[j].job)
@@ -499,6 +505,7 @@ func assign_one(i:int)->String:
  return "No free compatible clone/slot."
 
 func unassign_one(i:int)->String:
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
  for j in range(clones.size()):
   if clones[j].building==i:
    resign_worker(i,j)
@@ -506,7 +513,7 @@ func unassign_one(i:int)->String:
  return "No assigned staff."
 
 # Relocation edits only the footprint of the existing building. Its index,
-# staff assignments, construction/work clocks and maintenance remain intact.
+# staff assignments and construction/work clocks remain intact. Damaged workplaces cannot move.
 func is_relocatable_workplace(i:int)->bool:
  if i<0 or i>=buildings.size():return false
  var spec=SPECS[buildings[i].kind]
@@ -514,6 +521,7 @@ func is_relocatable_workplace(i:int)->bool:
 
 func workplace_move_error(i:int,p:Vector2i,face:int)->String:
  if not is_relocatable_workplace(i):return "Select a workplace."
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
  if face not in [2,3]:return "Choose SW or SE orientation."
  var b=buildings[i]
  for q in footprint_cells(b.kind,p,face):
@@ -533,6 +541,7 @@ func move_workplace(i:int,p:Vector2i,face:int)->String:
 func rotate_workplace(i:int)->String:
  if i<0 or i>=buildings.size() or (SPECS[buildings[i].kind].slots.is_empty() and not SPECS[buildings[i].kind].get("utility",false)):return "Select a workplace."
  var b=buildings[i]
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
  if b.remaining>0:return "Construction is in progress."
  var face:int=2 if b.face==3 else 3
  var size:Vector2i=footprint(b.kind,face)
@@ -548,6 +557,7 @@ func rotate_workplace(i:int)->String:
 
 func workplace_sale_error(i:int)->String:
  if i<0 or i>=buildings.size():return "Select a workplace."
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
  var b=buildings[i]
  if b.kind in ["Town Hall","Genesis Lab"] or (SPECS[b.kind].slots.is_empty() and not SPECS[b.kind].get("utility",false)):return "Starting building cannot be sold."
  if b.remaining>0:return "Construction is in progress."
@@ -599,6 +609,11 @@ func rename_tenant(j:int,new_name:String)->String:
 func maintenance_state(i:int)->Dictionary:
  if i<0 or i>=buildings.size():return {}
  return buildings[i].get("maintenance",{})
+
+func workplace_issue_error(i:int)->String:
+ var issue=maintenance_state(i)
+ if issue.is_empty():return ""
+ return "Wait for the repair to finish." if issue.paid else "Repair the workplace first."
 
 func maintenance_factor(i:int)->float:
  return 1.0 if maintenance_state(i).is_empty() else MAINTENANCE_RATE
@@ -726,14 +741,14 @@ func energize_targets()->Array[int]:
  var targets:Array[int]=[]
  for i in range(buildings.size()):
   var b=buildings[i]
-  if workplace_income(i,true,true)>0 and work_remaining(i)<float(WORK_SECONDS.get(b.kind,3600)):
+  if workplace_issue_error(i)=="" and workplace_income(i,true,true)>0 and work_remaining(i)<float(WORK_SECONDS.get(b.kind,3600)):
    targets.append(i)
  return targets
 
 func energize_error()->String:
  if not completed_building(ENERGY_BUILDING):return "Complete "+ENERGY_BUILDING+" first."
  if energize_cooldown>0:return "Citywide energize is cooling down."
- if energize_targets().is_empty():return "All staffed workplaces already energized."
+ if energize_targets().is_empty():return "No healthy staffed workplaces need energizing."
  return ""
 
 func energize_all()->String:
@@ -749,6 +764,7 @@ func advance_energize(seconds:float)->void:
 
 func restart_work(i:int)->String:
  if i<0 or i>=buildings.size() or SPECS[buildings[i].kind].slots.is_empty():return "Select a workplace."
+ if workplace_issue_error(i)!="":return workplace_issue_error(i)
  if work_remaining(i)>0:return "Work session still active."
  if workplace_income(i,true)<=0:return "Assign workers and connect the building first."
  buildings[i].work_left=float(WORK_SECONDS.get(buildings[i].kind,3600))

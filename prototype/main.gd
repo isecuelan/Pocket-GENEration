@@ -497,9 +497,11 @@ func _sync_placement_actions():
  rotate_button.position=p;confirmation.position=p+Vector2(50,0);cancel_button.position=p+Vector2(100,0)
  rotate_button.show();confirmation.show()
  confirmation.disabled=_preview_error()!=""
+ rotate_button.disabled=relocating_workplace>=0 and city.workplace_issue_error(relocating_workplace)!=""
 
 func _rotate_blueprint():
  if not Model.SPECS.has(mode) or not blueprint_selected:return
+ if relocating_workplace>=0 and city.workplace_issue_error(relocating_workplace)!="":return
  face=2 if face==3 else 3
  _update_blueprint()
 
@@ -678,6 +680,8 @@ func _refresh_tenant_detail():
  detail_earnings.text="%s (+%s) coins/sec"%[_rate_text(wage.base),_rate_text(wage.housing+wage.full_staff)]
  detail_bonus.text="Home +%s · Fully staffed +%s"%[_rate_text(wage.housing),_rate_text(wage.full_staff)]
  if not city.maintenance_state(c.building).is_empty():detail_bonus.text+=" · Maintenance −50%"
+ detail_find_button.disabled=city.workplace_issue_error(c.building)!=""
+ detail_find_button.tooltip_text=city.workplace_issue_error(c.building)
 
 func _create_vacancy_panel():
  vacancy_panel=PanelContainer.new();vacancy_panel.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12));add_child(vacancy_panel)
@@ -690,6 +694,7 @@ func _create_vacancy_panel():
 
 func _open_vacancies(j:int,origin_kind:String):
  if j<0 or j>=city.clones.size():return
+ if city.workplace_issue_error(city.clones[j].building)!="":_say(city.workplace_issue_error(city.clones[j].building));return
  vacancy_clone=j;vacancy_origin=origin_kind;vacancy_source_workplace=selected if origin_kind=="workplace" else -1
  tenant_detail.hide();detail_dim.show()
  vacancy_title.text=city.clones[j].job+" vacancies"
@@ -993,6 +998,7 @@ func _open_workplace(i:int):
 
 func _activate_worker_slot(job:String,j:int):
  if sheet_kind!="workplace":return
+ if city.workplace_issue_error(selected)!="":_say(city.workplace_issue_error(selected));return
  if j>=0:_open_tenant_detail(j);return
  _open_worker_picker(job)
 
@@ -1022,6 +1028,7 @@ func _resign_selected(j:int):
 
 func _begin_workplace_move():
  if sheet_kind!="workplace" or not city.is_relocatable_workplace(selected):return
+ if city.workplace_issue_error(selected)!="":_say(city.workplace_issue_error(selected));return
  relocating_workplace=selected
  var b=city.buildings[selected]
  mode=b.kind;face=b.face;target_tile=NO_TILE;blueprint_selected=false
@@ -1113,15 +1120,28 @@ func _refresh_workplace():
    var targets=city.energize_targets()
    can_restart=city.energize_error()==""
    workplace_timer.text="Energize all · %d workplaces"%targets.size() if city.energize_cooldown<=0 else "Cooldown · "+_work_time(city.energize_cooldown)
-   if targets.is_empty() and city.energize_cooldown<=0:workplace_timer.text="All staffed workplaces energized"
-   workplace_timer.tooltip_text="Refills staffed workplaces to full work time. Does not repair issues."
+   if targets.is_empty() and city.energize_cooldown<=0:workplace_timer.text="No healthy workplaces need energizing"
+   workplace_timer.tooltip_text="Refills healthy staffed workplaces only. Repair damaged workplaces first."
   else:workplace_timer.text="Name customization unlocked"
  workplace_timer.disabled=not can_restart
  if b.remaining>0:
   workplace_timer.text="Construction: %ds · Finish: %d shard(s)"%[ceili(b.remaining),city.shard_skip_cost(b.remaining)]
   workplace_timer.disabled=false
  _refresh_repair()
- workplace_rotate.disabled=b.remaining>0
+ var lock=city.workplace_issue_error(selected)
+ var locked=lock!=""
+ if locked and left<=0:workplace_timer.text="Repair required · Work paused"
+ workplace_timer.disabled=workplace_timer.disabled or locked
+ if not utility:workplace_timer.tooltip_text=lock
+ workplace_rotate.disabled=b.remaining>0 or locked
+ workplace_rotate.tooltip_text=lock
+ workplace_move.disabled=locked
+ workplace_move.tooltip_text=lock
+ for slot in workplace_slots:
+  slot.card.disabled=locked
+  slot.transfer.disabled=locked or slot.clone<0
+  slot.resign.disabled=locked or slot.clone<0
+  for button in [slot.card,slot.transfer,slot.resign]:button.tooltip_text=lock
  workplace_sell.disabled=city.workplace_sale_error(selected)!=""
  workplace_sell.text="Sell · "+_format(city.workplace_refund(selected))
  workplace_sell.accessibility_name="Sell for "+_format(city.workplace_refund(selected))+" coins"
@@ -1985,7 +2005,17 @@ func _refresh():
  if sheet_kind=="gallery" and gallery_view=="Professions" and gallery_known_count!=city.known.size():
   if gallery_profession_detail_id!="":_gallery_profession_detail(gallery_profession_detail_id)
   else:_gallery_render()
- if Model.SPECS.has(mode) and blueprint_selected:confirmation.disabled=_preview_error()!=""
+ if Model.SPECS.has(mode) and blueprint_selected:
+  confirmation.disabled=_preview_error()!=""
+  rotate_button.disabled=relocating_workplace>=0 and city.workplace_issue_error(relocating_workplace)!=""
+ if sheet_kind=="worker_picker":
+  var issue=city.workplace_issue_error(selected)
+  for j in employee_choices:
+   employee_choices[j].disabled=issue!=""
+   employee_choices[j].tooltip_text=issue
+ if sheet_kind=="workplace_sale" and is_instance_valid(workplace_sale_confirm):
+  workplace_sale_confirm.disabled=city.workplace_sale_error(selected)!=""
+  workplace_sale_confirm.tooltip_text=city.workplace_sale_error(selected)
  if sheet_kind in ["residential","residence_removal"]:_refresh_residence();return
  if sheet_kind=="workplace":_refresh_workplace();return
  if sheet_kind=="surveys":_refresh_surveys();return
@@ -2100,7 +2130,7 @@ func _draw():
   if city.is_decoration(i):label+=" · +%d"%Model.SPECS[b.kind].happiness
   elif b.kind=="Genesis Lab":label=_lab_map_label()
   elif city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
-  elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=" · Tap to work"
+  elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=(" · Repair first" if city.workplace_issue_error(i)!="" else " · Tap to work")
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
@@ -2171,7 +2201,7 @@ func _map_click(pos:Vector2):
   return
  var i=city.building_at(p)
  if i>=0:
-  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:city.restart_work(i);_save_now()
+  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0 and city.workplace_issue_error(i)=="":city.restart_work(i);_save_now()
   _open_workplace(i)
  elif city.roads.has(p):_open_road(p)
 

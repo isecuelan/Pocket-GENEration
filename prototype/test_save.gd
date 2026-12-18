@@ -320,13 +320,15 @@ func run():
  check(premium_ui.city.gene_shards==0 and premium_ui.city.pending_splices.is_empty() and premium_ui.city.known.has("Builder") and premium_ui.city.clones.size()==3,"splice skip retry commits once")
  var moved=Model.new()
  moved.buildings[0].work_left=204.0
- moved._raise_issue(0,"Plumbing");moved.start_repair(0)
+ moved.maintenance_wait=0;moved._raise_issue(0,"Plumbing");moved.start_repair(0)
  var repair_snapshot=moved.maintenance_state(0).duplicate(true)
- check(moved.move_workplace(0,Vector2i(4,4),3)=="" and moved.maintenance_state(0)==repair_snapshot,"relocation preserves running repair and fee")
+ check(moved.move_workplace(0,Vector2i(4,4),3)!="" and moved.maintenance_state(0)==repair_snapshot and repair_snapshot.paid,"relocation blocked while real active repair and fee persist")
  var move_store=temp_store()
  check(move_store.write(moved,meta(),8000),"relocated workplace checkpoint writes")
  var restored_move=move_store.load_city(8000).city
- check(restored_move.buildings[0].pos==Vector2i(4,4) and restored_move.buildings[0].work_left==204.0 and restored_move.clones[0].building==0 and restored_move.clones[1].building==0 and restored_move.maintenance_state(0)==repair_snapshot,"relocated coordinates, timer, staff and repair persist through reload")
+ check(restored_move.buildings[0].pos==Vector2i(4,1) and restored_move.buildings[0].work_left==204.0 and restored_move.clones[0].building==0 and restored_move.clones[1].building==0 and restored_move.maintenance_state(0)==repair_snapshot and restored_move.move_workplace(0,Vector2i(4,4),3)!="","repair lock and original position persist through reload")
+ var repaired_move=move_store.load_city(8060).city
+ check(repaired_move.maintenance_state(0).is_empty() and repaired_move.move_workplace(0,Vector2i(4,4),3)=="" and repaired_move.work_remaining(0)==144.0 and repaired_move.clones[0].building==0,"offline repair completion unlocks relocation without resetting timer or employment")
  root.remove_child(premium_ui);premium_ui.queue_free()
  for dir in dirs:
   for name in DirAccess.get_files_at(dir):DirAccess.remove_absolute(dir.path_join(name))

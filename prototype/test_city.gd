@@ -519,13 +519,12 @@ func _initialize():
  check(maint._raise_issue(0,"Plumbing")=="" and maint.maintenance_state(0).fee==60 and maint.maintenance_state(0).workers==2 and is_equal_approx(maint.income(),4),"Town Hall fee uses list price despite free starter and income halves")
  check(not maint.maintenance_state(0).paid and maint.maintenance_state(0).remaining==0 and maint.maintenance_wait>=451 and maint.maintenance_wait<=900,"unpaid issue persists with bounded incident gap")
  check(maint._raise_issue(0,"fuse")!="" and maint.maintenance_state(0).issue=="Plumbing","active issue cannot stack or replace itself")
- maint.resign_worker(0,1)
- check(maint.maintenance_state(0).fee==60 and maint.maintenance_state(0).workers==2 and is_equal_approx(maint.income(),2.5),"worker resignation preserves onset fee; rate follows remaining staff")
+ check(maint.resign_worker(0,1)!="" and maint.maintenance_state(0).fee==60 and maint.maintenance_state(0).workers==2 and is_equal_approx(maint.income(),4),"damaged workplace blocks resignation; onset fee and staff remain")
  maint.coins=59
  check(maint.start_repair(0)!="" and maint.coins==59 and not maint.maintenance_state(0).paid,"unaffordable repair fails without mutation")
  maint.coins=1000
  check(maint.start_repair(0)=="" and maint.coins==940 and maint.maintenance_state(0).paid and maint.maintenance_state(0).remaining==60,"repair deducts exact frozen fee once and starts one minute")
- check(maint.start_repair(0)!="" and maint.coins==940 and maint.income()==2.5,"repeat repair blocked; half earnings continue while repairing")
+ check(maint.start_repair(0)!="" and maint.coins==940 and maint.income()==4,"repeat repair blocked; half earnings continue while repairing")
  var damaged=Model.new()
  damaged.upgrade_residence(1);damaged.build("Basic Residence",Vector2i(0,2),3);damaged.advance(30)
  damaged.clones.append({"job":"Secretary","building":0,"home":3});damaged.clones.append({"job":"Janitor","building":0,"home":3})
@@ -588,6 +587,7 @@ func _initialize():
  check(maximum.income()==0 and maximum.max_cps()==8 and maximum.claim_daily(20000,0)=="" and maximum.coins==52400,"expired work and maintenance never reduce daily coin payout")
  maximum.upgrade_residence(1)
  check(maximum.max_cps()==10,"housing bonuses included in Max CPS")
+ maximum.start_repair(0);maximum.advance(60)
  maximum.resign_worker(0,0)
  check(maximum.max_cps()==4,"unemployed worker excluded from Max CPS")
  maximum.resign_worker(0,1)
@@ -607,9 +607,11 @@ func _initialize():
  energy.roads[Vector2i(4,7)]=true;energy._add("Construction Office",Vector2i(4,6),3,true)
  energy.buildings[4].work_left=0
  energy.buildings[0].work_left=1;energy.maintenance_wait=0;energy._raise_issue(0,"fuse");energy.buildings[0].work_left=0
+ check(energy.energize_targets().is_empty() and energy.energize_all()!="" and energy.energize_cooldown==0 and energy.max_cps()==8,"citywide energize skips damaged workplace without consuming cooldown")
+ energy.start_repair(0);energy.advance(60)
  var energy_wallet=energy.coins
  check(energy.energize_targets()==[0] and energy.energize_all()=="" and energy.energize_cooldown==3600 and energy.work_remaining(0)==300 and energy.work_remaining(4)==0 and energy.coins==energy_wallet,"one tap restarts staffed but not unstaffed workplaces for free")
- check(not energy.maintenance_state(0).is_empty() and energy.income()==4 and energy.max_cps()==8,"energizing does not repair maintenance")
+ check(energy.maintenance_state(0).is_empty() and energy.income()==8 and energy.max_cps()==8,"energizing restored workplace works normally after repair")
  energy.advance(10)
  check(energy.energize_cooldown==3600 and energy.energize_all()!="","simulation speed cannot consume cooldown or repeat action")
  energy.advance_energize(3599.5)
@@ -663,5 +665,23 @@ func _initialize():
  relocation.advance(1.0)
  check(is_equal_approx(relocation.buildings[0].work_left,203.0),"relocated workplace keeps counting down normally")
  check(relocation.move_workplace(1,Vector2i(0,2),3)!="","residence cannot use workplace relocation")
+ var locked_work=Model.new()
+ locked_work._add("Construction Office",Vector2i(4,4),3,true)
+ locked_work._add("Basic Residence",Vector2i(0,2),3,true)
+ locked_work.clones.append({"job":"Secretary","building":-1,"home":4})
+ locked_work.maintenance_wait=0
+ check(locked_work._raise_issue(0,"Plumbing")=="" and locked_work.workplace_issue_error(0)!="","actual unpaid issue locks workplace")
+ var lock_pos=locked_work.buildings[0].pos;var lock_face=locked_work.buildings[0].face
+ check(locked_work.move_workplace(0,Vector2i(0,0),3)!="" and locked_work.rotate_workplace(0)!="" and locked_work.workplace_sale_error(0).contains("Repair") and locked_work.buildings[0].pos==lock_pos and locked_work.buildings[0].face==lock_face,"damaged relocation, rotation and sale blocked")
+ check(locked_work.assign_worker(0,2,"Secretary")!="" and locked_work.apply_or_transfer(1,3)!="" and locked_work.transfer_tenant(0,-1)!="" and locked_work.clones[0].building==0,"damaged workplace prevents assignment and indirect staff removal")
+ locked_work.buildings[0].work_left=0
+ check(locked_work.restart_work(0)!="" and locked_work.work_remaining(0)==0,"damaged expired session cannot restart")
+ locked_work.start_repair(0);locked_work.advance(59.75)
+ check(locked_work.workplace_issue_error(0).contains("finish") and locked_work.move_workplace(0,Vector2i(6,1),3)!="" and locked_work.resign_worker(0,0)!="","paid repair keeps management locked until exact boundary")
+ locked_work.advance(0.25)
+ check(locked_work.workplace_issue_error(0)=="" and locked_work.restart_work(0)=="" and locked_work.move_workplace(0,Vector2i(6,1),3)=="" and locked_work.resign_worker(0,0)=="" and locked_work.apply_or_transfer(1,3)=="","completed repair restores restart, relocation and staffing actions")
+ locked_work.maintenance_wait=0
+ check(locked_work._raise_issue(3,"Equipment")=="" and locked_work.employment_error(2,3).contains("Repair"),"unemployed clone cannot apply to damaged destination")
+ check(locked_work.workplace_sale_error(3).contains("Repair") and locked_work.apply_or_transfer(1,0)!="","damaged ordinary workplace cannot sell or transfer workers out")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)
