@@ -6,6 +6,7 @@ const MAX_GRID_COORD=1024 # technical coordinate guard, never tied to capacity p
 const MAX_EXPANSIONS=56 # preserve existing prototype capacity/price ceiling
 const MAX_SAVED_STRUCTURES=4096
 const SHUTTLE_CAPACITY=6
+const LAB_HOME=-2
 const ENERGY_BUILDING="Energy Control Center"
 const ENERGY_COOLDOWN=3600.0
 const SHARD_SKIP_SECONDS=1800.0
@@ -229,6 +230,8 @@ func reserved_beds(i:int)->int:
  var count=0
  for splice_job in pending_splices:
   if splice_job.home==i:count+=1
+ for c in clones:
+  if c.home==LAB_HOME and c.get("reserved_home",-1)==i:count+=1
  return count
 
 func free_home(exclude:int=-1)->int:
@@ -281,12 +284,14 @@ func transfer_error(j:int,destination:int)->String:
  var home:int=clones[j].get("home",-1)
  if home==destination:return "Already at this destination."
  if destination==-1:
+  if home==LAB_HOME:return "Assign a residence from the Genesis Lab first."
   if workplace_issue_error(clones[j].building)!="":return workplace_issue_error(clones[j].building)
   if shuttle_passengers().size()>=SHUTTLE_CAPACITY:return "Shuttle is full."
   return ""
  if not is_residence(destination):return "Select a residence."
  if buildings[destination].remaining>0:return "Residence is under construction."
- if residents(destination).size()+reserved_beds(destination)>=SPECS[buildings[destination].kind].beds:return "Residence is full."
+ var own_reservation=1 if home==LAB_HOME and clones[j].get("reserved_home",-1)==destination else 0
+ if residents(destination).size()+reserved_beds(destination)-own_reservation>=SPECS[buildings[destination].kind].beds:return "Residence is full."
  return ""
 
 func transfer_tenant(j:int,destination:int,seat:int=-1)->String:
@@ -301,14 +306,18 @@ func transfer_tenant(j:int,destination:int,seat:int=-1)->String:
   # Boarding the shuttle releases the job slot; passengers cannot earn or be assigned.
   clones[j].building=-1
  else:clones[j].erase("shuttle_seat")
+ var from_lab=clones[j].home==LAB_HOME
  clones[j].home=destination
+ if from_lab:
+  clones[j].erase("reserved_home");clones[j].erase("lab_slot")
+  if lab_occupied()<3 and remaining<=0:remaining=clone_seconds()
  return ""
 
 func removal_error(i:int)->String:
  if not is_residence(i):return "Select a residence."
  if buildings[i].remaining>0:return "Construction in progress."
  if not residents(i).is_empty():return "Move all tenants out before removing this house."
- if reserved_beds(i)>0:return "A bed is reserved for a clone currently splicing."
+ if reserved_beds(i)>0:return "A bed is reserved for a Genesis Lab clone."
  return ""
 
 func remove_residence(i:int)->String:
@@ -318,6 +327,7 @@ func remove_residence(i:int)->String:
  buildings.remove_at(i)
  for c in clones:
   if c.get("home",-1)>i:c.home-=1
+  if c.get("reserved_home",-1)>i:c.reserved_home-=1
   if c.building>i:c.building-=1
  for splice_job in pending_splices:
   if splice_job.home>i:splice_job.home-=1
@@ -377,6 +387,7 @@ func remove_decoration(i:int)->String:
  buildings.remove_at(i)
  for c in clones:
   if c.get("home",-1)>i:c.home-=1
+  if c.get("reserved_home",-1)>i:c.reserved_home-=1
   if c.building>i:c.building-=1
  for splice_job in pending_splices:
   if splice_job.home>i:splice_job.home-=1
@@ -459,7 +470,7 @@ func assignment_error(i:int,j:int,job:String)->String:
  var b=buildings[i];var c=clones[j];var slots=SPECS[b.kind].slots
  if workplace_issue_error(i)!="":return workplace_issue_error(i)
  if b.remaining>0:return "Construction is in progress."
- if not is_residence(c.get("home",-1)):return "Shuttle passengers cannot work."
+ if not is_residence(c.get("home",-1)):return "Assign a residence first." if c.get("home",-1)==LAB_HOME else "Shuttle passengers cannot work."
  if c.building!=-1:return "Clone already has a workplace."
  if c.job!=job or not slots.has(job):return "Wrong profession for this slot."
  if slot_count(i,job)>=slots[job][0]:return "Profession slots are full."
@@ -477,7 +488,7 @@ func employment_error(j:int,i:int)->String:
  var c=clones[j];var b=buildings[i];var slots=SPECS[b.kind].slots
  if workplace_issue_error(i)!="":return workplace_issue_error(i)
  if workplace_issue_error(c.building)!="":return workplace_issue_error(c.building)
- if not is_residence(c.get("home",-1)):return "Shuttle passengers cannot work."
+ if not is_residence(c.get("home",-1)):return "Assign a residence first." if c.get("home",-1)==LAB_HOME else "Shuttle passengers cannot work."
  if not slots.has(c.job):return "Profession not required."
  if c.building==i:return "Current workplace."
  if b.remaining>0:return "Construction in progress."
@@ -599,6 +610,7 @@ func sell_workplace(i:int)->String:
  coins+=workplace_refund(i);buildings.remove_at(i)
  for c in clones:
   if c.get("home",-1)>i:c.home-=1
+  if c.get("reserved_home",-1)>i:c.reserved_home-=1
   if c.building>i:c.building-=1
  for splice_job in pending_splices:
   if splice_job.home>i:splice_job.home-=1
@@ -965,7 +977,7 @@ func profession_stats(job:String)->Dictionary:
   if clone.job!=job:continue
   count+=1
   if clone.building>=0:employed+=1
-  if not is_residence(clone.get("home",-1)):shuttle+=1
+  if clone.get("home",-1)==-1:shuttle+=1
  return {"count":count,"employed":employed,"unemployed":count-employed,"shuttle":shuttle}
 
 func profession_workplaces(job:String)->Array:
@@ -1159,8 +1171,46 @@ func splice_category_available(category:String,partner:String="")->bool:
 func splice_seconds(job:String)->float:
  return float(profession_formulas.get(job,{}).get("seconds",0))
 
+func lab_waiting_count()->int:
+ var count=0
+ for c in clones:
+  if c.home==LAB_HOME:count+=1
+ return count
+
 func lab_occupied()->int:
- return ready_count+pending_splices.size()
+ return ready_count+pending_splices.size()+lab_waiting_count()
+
+# Stable capsule identity for in-progress and completed clones. Ready blanks
+# fill the remaining free capsules; a completed clone retains its splice slot.
+func lab_slots()->Array[Dictionary]:
+ var slots:Array[Dictionary]=[{},{},{}]
+ for j in range(clones.size()):
+  var c=clones[j]
+  if c.home==LAB_HOME:slots[c.lab_slot]={"status":"housing","clone":j}
+ for i in range(pending_splices.size()):
+  var task=pending_splices[i]
+  var slot:int=task.get("slot",-1)
+  if slot<0 or slot>=3 or not slots[slot].is_empty():
+   for n in range(3):
+    if slots[n].is_empty():slot=n;break
+  if slot>=0 and slot<3:slots[slot]={"status":"splicing","index":i}
+ var blanks=ready_count
+ var growing=false
+ for i in range(3):
+  if not slots[i].is_empty():continue
+  if blanks>0:slots[i]={"status":"ready"};blanks-=1
+  elif not growing:slots[i]={"status":"growing"};growing=true
+  else:slots[i]={"status":"empty"}
+ return slots
+
+func lab_slot_ready(slot:int)->bool:
+ return slot>=0 and slot<3 and lab_slots()[slot].status=="ready"
+
+func genesis_lab_index()->int:
+ for i in range(buildings.size()):
+  if buildings[i].kind=="Genesis Lab":return i
+ return -1
+
 
 func splice_preview(a:String,b:String)->Dictionary:
  # Unknown results are deliberately not exposed to the display.
@@ -1169,15 +1219,19 @@ func splice_preview(a:String,b:String)->Dictionary:
  if job=="":return {"status":"invalid","job":"","error":"No compatible gene combination."}
  return {"status":"known" if known.has(job) else "new","job":job if known.has(job) else "","error":blank_error(),"seconds":splice_seconds(job)}
 
-func splice(a:String,b:String)->String:
+func splice(a:String,b:String,slot:int=-1)->String:
  if not known.has(a) or not known.has(b):return "Discover both genes first."
  var job:String=recipes.get(pair_key(a,b),"")
  if job=="":return "No compatible gene combination."
  var error=blank_error()
  if error!="":return error
+ if slot<0:
+  for n in range(3):
+   if lab_slot_ready(n):slot=n;break
+ if not lab_slot_ready(slot):return "Select a ready clone slot."
  var home=free_home()
  ready_count-=1
- pending_splices.append({"job":job,"home":home,"remaining":splice_seconds(job)})
+ pending_splices.append({"job":job,"home":home,"remaining":splice_seconds(job),"slot":slot})
  return "Splicing started."
 
 func _splice_boundary(step:float)->float:
@@ -1191,13 +1245,18 @@ func _advance_splices(step:float):
   task.remaining=maxf(0.0,task.remaining-step)
   if task.remaining>0:continue
   _complete_splice(i)
- # A completed splice frees its capsule; restart blank growth if all slots were occupied.
+ # Completed clones retain their capsule until manually housed.
  if lab_occupied()<3 and remaining<=0:remaining=clone_seconds()
 
 func _complete_splice(i:int):
  var task=pending_splices[i]
  known[task.job]=true
- clones.append({"job":task.job,"building":-1,"home":task.home,"name":random_tenant_name()})
+ var slot:int=task.get("slot",-1)
+ if slot<0:
+  var slots=lab_slots()
+  for n in range(3):
+   if slots[n].get("index",-1)==i:slot=n;break
+ clones.append({"job":task.job,"building":-1,"home":LAB_HOME,"reserved_home":task.home,"lab_slot":slot,"name":random_tenant_name()})
  pending_splices.remove_at(i)
  _sync_phenomenon_tier()
 

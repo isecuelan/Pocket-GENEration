@@ -64,7 +64,8 @@ static func restore(state:Variant)->Model:
  if not _number(state.coins) or not _integer(state.capacity,30) or not _integer(state.expansion_count) or state.capacity!=30+state.expansion_count*10:return null
  if not state.pending_splices is Array or not _integer(state.ready_count,0,3) or not _number(state.remaining,0,7200):return null
  var lab_total:int=state.ready_count+state.pending_splices.size()
- if lab_total>3 or (lab_total==3 and state.remaining!=0) or (lab_total<3 and state.remaining<=0):return null
+ if lab_total>3:return null
+ var capsule_slots={}
  if not state.roads_unlocked is bool or not state.duplicate_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
  for k in ["roads","terrain","known","creature_discovered","creature_inventory","card_claims","active_survey","exchange_history","exchange_transactions"]:
   if not state[k] is Dictionary:return null
@@ -112,11 +113,18 @@ static func restore(state:Variant)->Model:
   if not c is Dictionary:return null
   for key in ["job","building","home","name"]:
    if not c.has(key):return null
-  if not c.job is String or not state.known.has(c.job) or not _integer(c.home,-1,state.buildings.size()-1) or not _integer(c.building,-1,state.buildings.size()-1):return null
+  if not c.job is String or not state.known.has(c.job) or not _integer(c.home,Model.LAB_HOME,state.buildings.size()-1) or not _integer(c.building,-1,state.buildings.size()-1):return null
   if not c.name is String or c.name.is_empty() or c.name.length()>32:return null
   for n in range(c.name.length()):
    if c.name.unicode_at(n)<32 or c.name.unicode_at(n)==127:return null
-  if c.home==-1:
+  if c.home==Model.LAB_HOME:
+   if c.building!=-1 or c.has("shuttle_seat") or not _integer(c.get("lab_slot"),0,2) or capsule_slots.has(c.lab_slot) or not _integer(c.get("reserved_home"),0,state.buildings.size()-1):return null
+   capsule_slots[c.lab_slot]=true;lab_total+=1
+   var h=state.buildings[c.reserved_home]
+   homes[c.reserved_home]=int(homes.get(c.reserved_home,0))+1
+   if h.remaining>0 or homes[c.reserved_home]>Model.SPECS[h.kind].get("beds",0):return null
+  elif c.home==-1:
+   if c.has("lab_slot") or c.has("reserved_home"):return null
    if c.building!=-1 or not _integer(c.get("shuttle_seat"),0,5) or seats.has(c.shuttle_seat):return null
    seats[c.shuttle_seat]=true
   else:
@@ -124,7 +132,7 @@ static func restore(state:Variant)->Model:
    var beds=Model.SPECS[h.kind].get("beds",0)
    homes[c.home]=int(homes.get(c.home,0))+1
    if h.remaining>0 or homes[c.home]>beds:return null
-   if c.has("shuttle_seat"):return null
+   if c.has("shuttle_seat") or c.has("lab_slot") or c.has("reserved_home"):return null
   if c.building!=-1:
    var b=state.buildings[c.building]
    var req=Model.SPECS[b.kind].slots
@@ -133,14 +141,22 @@ static func restore(state:Variant)->Model:
    slots[key]=int(slots.get(key,0))+1
    if slots[key]>req[c.job][0]:return null
  if state.clones.size()<2:return null
+ # Legacy v1 pending tasks had no slot identity; the old layout put them after ready blanks.
+ state=state.duplicate(true)
+ var legacy_index=0
  for task in state.pending_splices:
   if not task is Dictionary or not task.get("job") is String or not city.profession_formulas.has(task.job):return null
+  if not task.has("slot"):task.slot=state.ready_count+legacy_index
+  legacy_index+=1
+  if not _integer(task.slot,0,2) or capsule_slots.has(task.slot):return null
+  capsule_slots[task.slot]=true
   var formula=city.profession_formulas[task.job]
   if not state.known.has(formula.a) or not state.known.has(formula.b):return null
   if not _number(task.get("remaining"),0,city.splice_seconds(task.job)) or task.remaining<=0 or not _integer(task.get("home"),0,state.buildings.size()-1):return null
   var h=state.buildings[task.home]
   homes[task.home]=int(homes.get(task.home,0))+1
   if h.remaining>0 or homes[task.home]>Model.SPECS[h.kind].get("beds",0):return null
+ if lab_total>3 or (lab_total==3 and state.remaining!=0) or (lab_total<3 and state.remaining<=0):return null
  for id in state.creature_discovered:
   if not city.creature_catalog.has(id) or not state.creature_discovered[id] is String:return null
  for id in state.creature_inventory:

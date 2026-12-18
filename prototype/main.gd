@@ -829,7 +829,8 @@ func _vacant_houses()->Array[int]:
  return result
 
 func _vacancy_text(i:int)->String:
- return "%d vacant"%[Model.SPECS[city.buildings[i].kind].beds-city.residents(i).size()-city.reserved_beds(i)]
+ var own=1 if transfer_clone>=0 and transfer_clone<city.clones.size() and city.clones[transfer_clone].home==Model.LAB_HOME and city.clones[transfer_clone].get("reserved_home",-1)==i else 0
+ return "%d vacant"%[Model.SPECS[city.buildings[i].kind].beds-city.residents(i).size()-city.reserved_beds(i)+own]
 
 func _vacancy_label_rect(i:int)->Rect2:
  var c=center(city.buildings[i].pos)+Vector2(0,-28)
@@ -845,15 +846,17 @@ func _cancel_active_action():
   var home:int=city.clones[transfer_clone].home
   _close_sheet()
   if home>=0:_open_residence(home)
+  elif home==Model.LAB_HOME:_open_lab(city.genesis_lab_index())
   else:_show_shuttle_tray()
   return
  _close_sheet()
 
 func _complete_map_transfer(i:int):
  if i not in _vacant_houses():_say("Choose a marked house with a vacant bed.");return
+ var from_lab=city.clones[transfer_clone].home==Model.LAB_HOME
  var err=city.transfer_tenant(transfer_clone,i)
  if err!="":_say(err);return
- _close_sheet();_say("Tenant moved to residence.")
+ _close_sheet();_say("Clone housed. Assign a workplace manually." if from_lab else "Tenant moved to residence.")
 
 func _create_shuttle_tray():
  shuttle_tray=PanelContainer.new()
@@ -1317,9 +1320,12 @@ func _open_construction_finish(i:int):
 
 func _select_lab_capsule(slot:int):
  if sheet_kind!="lab":return
- if slot<city.ready_count:_open_lab_splice(slot);return
- var index=slot-city.ready_count
- if index<0 or index>=city.pending_splices.size():return
+ if slot<0 or slot>=3:return
+ var state=city.lab_slots()[slot]
+ if state.status=="ready":_open_lab_splice(slot);return
+ if state.status=="housing":_begin_map_transfer(state.clone);return
+ if state.status!="splicing":return
+ var index:int=state.index
  var task=city.pending_splices[index];var lab=selected
  var cost=city.shard_skip_cost(task.remaining)
  _open_premium_confirm("Finish splicing","%s remaining. Spend up to %d shard(s) to finish this splice. Undiscovered results remain secret until completion."%[_lab_time(task.remaining),cost],cost,0,
@@ -1778,7 +1784,7 @@ func _open_lab(i:int):
  var slots=HBoxContainer.new();slots.add_theme_constant_override("separation",7);sheet_content.add_child(slots)
  for n in range(3):
   var capsule=_button(slots,"",func():_select_lab_capsule(n))
-  capsule.custom_minimum_size=Vector2(0,104);capsule.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  capsule.custom_minimum_size=Vector2(0,104);capsule.size_flags_horizontal=Control.SIZE_EXPAND_FILL;capsule.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   capsule.icon=tenant_icon;capsule.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
   capsule.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;capsule.add_theme_constant_override("icon_max_width",36)
   capsule.add_theme_font_size_override("font_size",14)
@@ -1786,7 +1792,7 @@ func _open_lab(i:int):
  _refresh();queue_redraw()
 
 func _open_lab_splice(slot:int):
- if sheet_kind!="lab" or slot<0 or slot>=city.ready_count:return
+ if sheet_kind!="lab" or not city.lab_slot_ready(slot):return
  var i=selected
  if i<0 or i>=city.buildings.size() or city.buildings[i].kind!="Genesis Lab":return
  _clear_sheet("lab_splice","Splicing Table")
@@ -1897,20 +1903,22 @@ func _lab_time(seconds:float)->String:
  return "%d:%02d:%02d"%[total/3600,(total%3600)/60,total%60] if total>=3600 else "%02d:%02d"%[total/60,total%60]
 
 func _lab_map_label()->String:
- return "Genesis Lab · %d/3 ready"%city.ready_count+(" · %d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "")+(" · Paused" if city.phenomenon_is("genetic_instability") else "")
+ return "Genesis Lab · %d/3 ready"%city.ready_count+(" · %d awaiting home"%city.lab_waiting_count() if city.lab_waiting_count()>0 else "")+(" · %d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "")+(" · Paused" if city.phenomenon_is("genetic_instability") else "")
 
 func _refresh_lab():
  if sheet_kind=="lab":
+  var states=city.lab_slots()
   for i in range(lab_capsules.size()):
-   var ready=i<city.ready_count
-   var splicing=i>=city.ready_count and i<city.lab_occupied()
-   var growing=i==city.lab_occupied()
+   var state=states[i]
    var capsule=lab_capsules[i]
-   capsule.text="Ready" if ready else ("Splicing\n"+_lab_time(city.pending_splices[i-city.ready_count].remaining) if splicing else (("Paused\n" if city.phenomenon_is("genetic_instability") else "Growing\n")+_lab_time(city.remaining) if growing else "Empty"))
-   capsule.disabled=not ready and not splicing
-   capsule.tooltip_text="Finish for %d Gene Shard(s)"%city.shard_skip_cost(city.pending_splices[i-city.ready_count].remaining) if splicing else ""
-   capsule.modulate=Color("bde5a2") if ready else Color("f2d18a") if splicing else Color("83e1eb") if growing else Color("919e96")
+   var ready=state.status=="ready";var splicing=state.status=="splicing";var growing=state.status=="growing";var housing=state.status=="housing"
+   capsule.text="Ready" if ready else ("Splicing\n"+_lab_time(city.pending_splices[state.index].remaining) if splicing else (("Paused\n" if city.phenomenon_is("genetic_instability") else "Growing\n")+_lab_time(city.remaining) if growing else "Empty"))
+   if housing:capsule.text=city.clones[state.clone].job+"\nAssign home"
+   capsule.disabled=not ready and not splicing and not housing
+   capsule.tooltip_text="Finish for %d Gene Shard(s)"%city.shard_skip_cost(city.pending_splices[state.index].remaining) if splicing else ("Choose a vacant home" if housing else "")
+   capsule.modulate=Color("bde5a2") if ready or housing else Color("f2d18a") if splicing else Color("83e1eb") if growing else Color("919e96")
    capsule.accessibility_name="Clone slot %d: %s"%[i+1,capsule.text]
+   capsule.clip_text=true
   return
  if sheet_kind!="lab_splice":return
  lab_housing.text="Housing %d/%d  •  Professions %d/60"%[city.clones.size()+city.pending_splices.size(),city.housing(),city.known.size()]
@@ -1928,10 +1936,10 @@ func _refresh_lab():
  lab_action.disabled=preview.error!="" or not _valid_lab_selection()
  lab_action.text="Splice • "+_lab_time(preview.seconds) if preview.has("seconds") else "Splice • 1 ready clone"
  lab_notice.text=preview.error
- if lab_notice.text=="":lab_notice.text="A bed is reserved until splicing completes."
+ if lab_notice.text=="":lab_notice.text="A bed stays reserved until you assign the finished clone to a home."
 
 func _valid_lab_selection()->bool:
- return sheet_kind=="lab_splice" and lab_selected_slot>=0 and lab_selected_slot<city.ready_count
+ return sheet_kind=="lab_splice" and city.lab_slot_ready(lab_selected_slot)
 
 func _finish_lab_action(result:String,before:int):
  if city.ready_count<before:
@@ -1943,7 +1951,7 @@ func _finish_lab_action(result:String,before:int):
 func _splice():
  if not _valid_lab_selection():return
  var before=city.ready_count
- var r=city.splice(_lab_selected_gene(0),_lab_selected_gene(1))
+ var r=city.splice(_lab_selected_gene(0),_lab_selected_gene(1),lab_selected_slot)
  _finish_lab_action(r,before)
 func _save_meta()->Dictionary:
  return {"seen":gallery_seen,"exchange_serial":gallery_exchange_serial,"debug_serial":gallery_debug_serial}
@@ -2043,7 +2051,7 @@ func _process(delta):
  city.advance(delta*speed);city.advance_energize(delta);tick+=delta
  if city.clones.size()>clones_before:
   _save_now()
-  toast.text=("Discovered " if city.known.size()>known_before else "Produced ")+city.clones.back().job+"!" if city.clones.size()==clones_before+1 else "%d splices completed."%(city.clones.size()-clones_before)
+  toast.text=("Discovered " if city.known.size()>known_before else "Produced ")+city.clones.back().job+"! Assign a home." if city.clones.size()==clones_before+1 else "%d splices completed."%(city.clones.size()-clones_before)
   if save_warning!="":toast.text=save_warning
   if sheet_kind=="residential":_populate_resident_cards()
   if sheet_kind=="gallery" and gallery_view=="Professions":
@@ -2063,7 +2071,7 @@ func _refresh():
  happiness_label.text="Happiness  %d/%d"%[mini(city.placed_happiness(),city.happiness_cap()),city.happiness_cap()]
  happiness_label.tooltip_text="Placed happiness: %d · Discount: %.2f%%"%[city.placed_happiness(),city.happiness_discount()*100]
  tiles_button.text="Tiles  %d/%d"%[city.tile_used(),city.capacity]
- ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,"Full" if city.ready_count==3 else ("%d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "%ds"%ceili(city.remaining))]
+ ready_label.text="Clones %d/%d  •  Ready %d/3  •  %s"%[city.clones.size(),city.housing(),city.ready_count,("%d await home"%city.lab_waiting_count()) if city.lab_waiting_count()>0 else ("Full" if city.ready_count==3 else ("%d splicing"%city.pending_splices.size() if not city.pending_splices.is_empty() else "%ds"%ceili(city.remaining)))]
  shuttle_button.accessibility_name="Shuttle %d/%d passengers"%[city.shuttle_passengers().size(),Model.SHUTTLE_CAPACITY]
  shuttle_button.modulate=Color("ffe19c") if not city.shuttle_passengers().is_empty() else Color.WHITE
  if is_instance_valid(tenant_detail) and tenant_detail.visible:_refresh_tenant_detail()

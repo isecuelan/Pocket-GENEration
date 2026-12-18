@@ -11,6 +11,8 @@ func finish_splice(m,a:String,b:String)->String:
  var job:String=m.recipes[m.pair_key(a,b)]
  var was_known=m.known.has(job)
  m._advance_splices(m.splice_seconds(job))
+ for j in range(m.clones.size()):
+  if m.clones[j].home==m.LAB_HOME:m.transfer_tenant(j,m.clones[j].reserved_home)
  return ("Produced " if was_known else "Discovered ")+job+"!"
 
 func check(ok:bool,label:String):
@@ -45,6 +47,10 @@ func run():
  var pending_state=Store.capture(pending)
  var old_pending=Store.capture(Model.new());old_pending.erase("pending_splices")
  check(Store.restore(old_pending)!=null and Store.restore(old_pending).pending_splices.is_empty(),"legacy save migrates without pending splices")
+ var old_slots=pending_state.duplicate(true)
+ for task in old_slots.pending_splices:task.erase("slot")
+ var migrated_slots=Store.restore(old_slots)
+ check(migrated_slots!=null and migrated_slots.pending_splices[0].has("slot") and migrated_slots.pending_splices[0].slot!=migrated_slots.pending_splices[1].slot,"legacy pending splices acquire distinct capsule identities")
  var corrupt_pending=pending_state.duplicate(true);corrupt_pending.pending_splices[0].home=1
  check(Store.restore(corrupt_pending)==null,"reject overbooked splice reservation")
  corrupt_pending=pending_state.duplicate(true);corrupt_pending.pending_splices[0].remaining=99999
@@ -56,9 +62,9 @@ func run():
  var partial=splice_store.load_city(5014)
  check(partial.city.pending_splices.size()==2 and partial.city.pending_splices[0].remaining==1 and not partial.city.known.has("Builder") and not partial.city.known.has("Merchant"),"partial offline splice keeps both undiscovered")
  var first=splice_store.load_city(5015)
- check(first.city.known.has("Builder") and not first.city.known.has("Merchant") and first.city.clones.size()==3 and first.city.pending_splices.size()==1,"first exact offline completion releases only one profession")
+ check(first.city.known.has("Builder") and not first.city.known.has("Merchant") and first.city.clones.size()==3 and first.city.pending_splices.size()==1 and first.city.clones[2].home==Model.LAB_HOME,"first exact offline completion discovers only one profession and retains it in lab")
  var both_splices=splice_store.load_city(5020)
- check(both_splices.city.known.has("Merchant") and both_splices.city.clones.size()==4 and both_splices.city.pending_splices.is_empty(),"second offline completion releases next profession")
+ check(both_splices.city.known.has("Merchant") and both_splices.city.clones.size()==4 and both_splices.city.pending_splices.is_empty() and both_splices.city.lab_waiting_count()==2,"second offline completion discovers next profession and both wait in lab")
  var replay=splice_store.load_city(5020)
  check(replay.city.clones.size()==4 and replay.city.pending_splices.is_empty(),"reopening same timestamp cannot duplicate completed clones")
  var access_save=Model.new();access_save.roads_unlocked=true
@@ -346,6 +352,16 @@ func run():
  check(hack_store.write(hacked_save,meta(),10000),"special hacked system record persists")
  var hacked_reload=hack_store.load_city(10020).city
  check(hacked_reload.is_hacked(0) and hacked_reload.restart_work(0)!="" and hacked_reload.active_phenomenon.is_empty(),"hacked state outlives announcement and reload")
+ var waiting_store=temp_store()
+ check(waiting_store.write(both_splices.city,meta(),5020),"completed waiting clone slots and reservations save")
+ var waiting_reload=waiting_store.load_city(5020).city
+ check(waiting_reload.lab_waiting_count()==2 and waiting_reload.reserved_beds(3)==2 and waiting_reload.lab_occupied()==3 and waiting_reload.remaining==0,"reload retains full capsules, reservations and paused blank timer")
+ var waiting_bad=Store.capture(waiting_reload);waiting_bad.clones[3].lab_slot=waiting_bad.clones[2].lab_slot
+ check(Store.restore(waiting_bad)==null,"duplicate waiting capsule identity rejected")
+ check(waiting_reload.transfer_tenant(2,3)=="" and waiting_reload.clones[2].building==-1 and waiting_reload.remaining==waiting_reload.clone_seconds(),"manual housing after reload frees capsule without assigning work")
+ check(waiting_store.write(waiting_reload,meta(),5020),"manual house assignment saves")
+ var housed_reload=waiting_store.load_city(5020).city
+ check(housed_reload.clones[2].home==3 and housed_reload.clones[2].building==-1 and housed_reload.lab_waiting_count()==1,"housed clone remains unemployed after reload")
  root.remove_child(premium_ui);premium_ui.queue_free()
  for dir in dirs:
   for name in DirAccess.get_files_at(dir):DirAccess.remove_absolute(dir.path_join(name))
