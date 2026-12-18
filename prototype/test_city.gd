@@ -264,6 +264,11 @@ func _initialize():
  check(hints.splice_category_available("Business") and hints.splice_available("Merchant","Secretary") and not hints.splice_available("Merchant","Mayor"),"newly discovered ingredient unlocks real partner hints")
  check(not hints.splice_category_available("Business","Merchant") and not hints.splice_available("Merchant","Merchant"),"no false positives for incompatible recipe")
  check(not hints.splice_available("Cashier","Merchant") and hints.splice_category_jobs("Business")==["Merchant"],"undiscovered input cannot become selectable")
+ check(hints.splice_discovery_available("Mayor") and hints.splice_category_discovery_available("Business"),"new discovery hints use both known ingredients")
+ for job in hints.profession_categories:hints.known[job]=true
+ check(not hints.splice_discovery_available("Mayor") and not hints.splice_category_discovery_available("Administration") and hints.splice_available("Mayor","Secretary"),"all discovered recipes remain valid but do not highlight")
+ hints.known.erase("Merchant")
+ check(hints.splice_discovery_available("Mayor") and hints.splice_discovery_available("Secretary") and hints.splice_category_discovery_available("Administration") and not hints.splice_discovery_available("Merchant"),"only known ingredients for missing result highlight")
  var gallery=Model.new()
  check(gallery.profession_records.size()==60 and gallery.profession_records["PG001"].job=="Mayor" and gallery.profession_records["PG060"].job!="","stable 60 profession IDs including starters")
  check(gallery.profession_stats("Mayor").employed==1 and gallery.profession_workplaces("Mayor")[0].rate==5,"profession detail uses actual work slots and rate")

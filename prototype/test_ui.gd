@@ -16,6 +16,11 @@ func check(ok:bool,label:String):
  count+=1
  if ok:print("PASS ",label)
  else:failures+=1;push_error("FAIL "+label)
+func centered(popup:Control)->bool:
+ var r=popup.get_global_rect()
+ var ok=r.get_center().distance_to(Vector2(270,480))<1.1 and r.position.x>=0 and r.position.y>=0 and r.end.x<=540 and r.end.y<=960
+ if not ok:print("Popup geometry: ",r)
+ return ok
 func _initialize():
  call_deferred("run")
 func run():
@@ -141,10 +146,10 @@ func run():
  check(ui.sheet.position.y+ui.sheet.size.y<=907,"sheet fits above footer")
  ui.city.advance(30)
  ui._map_click(ui.center(Vector2i(1,2)))
- check(ui.sheet_kind=="residential" and ui.residence_title.text=="Basic Residence" and ui.residence_level.text=="Lv. 1/8" and ui.info.text.contains("Tenants 2/2"),"residence uses centered title right level and occupancy")
+ check(ui.sheet_kind=="residential" and ui.residence_title.text=="Basic Residence" and ui.residence_level.text=="Lv. 1/8" and ui.info.text.contains("Tenants 2/2"),"residence uses centered title left level and occupancy")
  await process_frame
  check(ui.tenant_grid.columns==3 and ui.tenant_cards.size()==2 and ui.tenant_cards[0].text.contains("Mayor") and ui.tenant_cards[1].text.contains("Secretary"),"three-column tenant boxes show actual occupants")
- check(absf(ui.residence_title.get_global_rect().get_center().x-ui.sheet.get_global_rect().get_center().x)<1 and ui.residence_level.get_global_rect().end.x>=ui.sheet.get_global_rect().end.x-13,"title centered and level on far right")
+ check(absf(ui.residence_title.get_global_rect().get_center().x-ui.sheet.get_global_rect().get_center().x)<1 and ui.residence_level.get_global_rect().position.x<=ui.sheet.get_global_rect().position.x+13 and ui.residence_close.get_global_rect().end.x>=ui.sheet.get_global_rect().end.x-13,"title centered, level left and close right")
  check(ui.sheet.size.x<=410 and ui.sheet.position.x>=65 and absf(ui.sheet.get_global_rect().get_center().x-270)<1 and ui.sheet.size.y<=330,"small housing popup leaves visible map margins on all sides")
  ui._resize_house_popup(15)
  for n in range(13):ui._tenant_card(ui.tenant_grid,-1)
@@ -801,6 +806,67 @@ func run():
  check(ui.phenomenon_indicator.visible and ui.phenomenon_timer.text.contains("hacked"),"persistent cyber indicator after announcement window")
  ui.city.start_repair(0);ui.city.advance_offline(60);ui._refresh()
  check(not ui.phenomenon_indicator.visible and not ui.workplace_timer.disabled,"completed cyber repair removes indicator and unlocks energize")
+ # Verify real settled modal rects, including switching between differently sized panels.
+ ui._close_sheet();ui.city=load("res://city_model.gd").new()
+ var popup_cases=[
+  ["Residence",func():ui._open_residence(1)],
+  ["Workplace",func():ui._open_workplace(0)],
+  ["Build",func():ui._open_build(Vector2i(0,0))],
+  ["Shop",func():ui._open_shop()],
+  ["Expansion",func():ui._open_expansion()],
+  ["Daily rewards",func():ui._open_rewards()],
+  ["Gallery",func():ui._open_gallery()],
+  ["Packs",func():ui._open_packs()],
+  ["Surveys",func():ui._open_surveys()],
+  ["Road",func():ui._open_road(Vector2i(3,7))],
+  ["Test",func():ui._open_test()],
+  ["Reset confirmation",func():ui._open_reset_confirm()],
+  ["Offline summary",func():ui._open_offline_summary({"elapsed":20,"earned":5,"blanks":1,"status":"loaded"})],
+  ["Premium confirmation",func():ui._open_premium_confirm("Finish now","Sample confirmation",1,0,func():pass,func():pass)],
+  ["Genesis Lab",func():ui._open_lab(2)],
+  ["Splicing Table",func():ui.city.ready_count=1;ui._open_lab(2);ui._open_lab_splice(0)],
+  ["Worker picker",func():ui._open_workplace(0);ui._open_worker_picker("Secretary")]
+ ]
+ for entry in popup_cases:
+  entry[1].call()
+  await process_frame;await process_frame;await process_frame
+  check(ui.sheet.visible and centered(ui.sheet),entry[0]+" centered in portrait viewport")
+ ui._open_residence(1)
+ await process_frame;await process_frame
+ var residence_rect=ui.sheet.get_global_rect()
+ var body_rect=ui.sheet_content.get_global_rect()
+ check(absf((body_rect.position.x-residence_rect.position.x)-(residence_rect.end.x-body_rect.end.x))<1.1,"residential content has equal horizontal margins")
+ ui._open_tenant_detail(0)
+ await process_frame;await process_frame
+ check(ui.tenant_detail.visible and centered(ui.tenant_detail),"tenant detail centered")
+ ui._open_vacancies(0,"tenant")
+ await process_frame;await process_frame
+ check(ui.vacancy_panel.visible and centered(ui.vacancy_panel),"vacancy overlay centered")
+ ui._close_sheet();ui._open_workplace(0)
+ await process_frame;await process_frame
+ check(absf(ui.workplace_title.get_global_rect().get_center().x-ui.sheet.get_global_rect().get_center().x)<1.1 and ui.workplace_full_icon.get_global_rect().end.x<=ui.workplace_rate.get_global_rect().position.x and ui.workplace_close.get_global_rect().end.x>=ui.sheet.get_global_rect().end.x-13,"workplace title center, star before CPS, close right")
+ ui.workplace_close.pressed.emit();check(not ui.sheet.visible,"workplace header close works")
+ ui._open_residence(1);ui.residence_close.pressed.emit();check(not ui.sheet.visible,"residential header close works")
+ ui.city.phenomenon_tier=2;ui.city._phenomenon_start("productivity")
+ ui._show_phenomenon(ui.city.latest_phenomenon_event)
+ await process_frame;await process_frame
+ check(centered(ui.phenomenon_panel),"phenomenon announcement centered")
+ ui.phenomenon_confirm.pressed.emit()
+ # All known professions: no highlight but regular reproduction is selectable.
+ ui.city=load("res://city_model.gd").new()
+ ui.city._add("Basic Residence",Vector2i(0,2),3,true)
+ for job in ui.city.profession_categories:ui.city.known[job]=true
+ ui.city.ready_count=1
+ ui._open_lab(2);ui._open_lab_splice(0)
+ for picker in ui.lab_pickers:
+  check(picker.buttons.values().all(func(b):return b.modulate==Color("788681") and not b.disabled),"fully discovered category lists all dim and enabled")
+ for n in range(2):
+  ui._lab_picker_category(n,"Administration")
+  check(ui.lab_pickers[n].buttons.values().all(func(b):return b.modulate==Color("788681") and not b.disabled),"fully discovered profession boxes all dim and enabled")
+ ui._lab_picker_choose(0,"Mayor");ui._lab_picker_choose(1,"Secretary")
+ check(not ui.lab_action.disabled and ui.lab_preview.text.contains("Merchant"),"dim known recipe remains reproducible")
+ ui.lab_action.pressed.emit()
+ check(ui.city.pending_splices.size()==1 and ui.sheet_kind=="lab","reproduction starts from dim selections")
  ui.set_process(true)
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)

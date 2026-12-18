@@ -1150,6 +1150,19 @@ func splice_available(job:String,partner:String="")->bool:
   if recipes.has(pair_key(job,other)):return true
  return false
 
+# Discovery hints are separate from recipe validity: known results remain reproducible.
+func splice_discovery_available(job:String)->bool:
+ if not known.has(job):return false
+ for partner in known:
+  var result:String=recipes.get(pair_key(job,partner),"")
+  if result!="" and not known.has(result):return true
+ return false
+
+func splice_category_discovery_available(category:String)->bool:
+ for job in splice_category_jobs(category):
+  if splice_discovery_available(job):return true
+ return false
+
 func splice_categories()->Array:
  var groups:Dictionary={}
  for job in profession_categories:groups[profession_categories[job]]=true

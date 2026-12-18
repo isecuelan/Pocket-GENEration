@@ -70,6 +70,11 @@ var workplace_header:HBoxContainer
 var workplace_title:Label
 var workplace_rate:Label
 var workplace_full_icon:TextureRect
+var workplace_close:Button
+var residence_close:Button
+var sheet_target_size=Vector2(524,300)
+var sheet_settle_pending=false
+var phenomenon_panel:PanelContainer
 var workplace_slots:Array[Dictionary]=[]
 var workplace_timer:Button
 var workplace_repair_button:Button
@@ -141,7 +146,8 @@ const SHUTTLE_HEIGHT=382.0
 const HOUSE_WITH_SHUTTLE_X=42.0
 var zoom_controls:HBoxContainer
 const HOUSE_POPUP_SIZE=Vector2(400,560)
-const HOUSE_POPUP_POSITION=Vector2(70,240)
+const HOUSE_POPUP_POSITION=Vector2(70,200)
+const POPUP_VIEWPORT=Vector2(540,960)
 var tenant_icon:ImageTexture
 var house_upgrade_button:Button
 var house_remove_button:Button
@@ -316,22 +322,29 @@ func _ui():
  _button(zoom_controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
  var status=HBoxContainer.new();status.position=Vector2(70,124);status.size.x=390;add_child(status)
  ready_label=_label(status,"",15,Color("afd8c5"))
- sheet=PanelContainer.new();sheet.position=Vector2(8,597);sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
+ sheet=PanelContainer.new();sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
+ sheet.resized.connect(_recenter_sheet);_recenter_sheet()
  var layout=VBoxContainer.new();layout.add_theme_constant_override("separation",4);sheet.add_child(layout)
  normal_sheet_header=HBoxContainer.new();layout.add_child(normal_sheet_header)
- sheet_title=_label(normal_sheet_header,"",23);sheet_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ sheet_title=_label(normal_sheet_header,"",23);sheet_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;sheet_title.clip_text=true
  _button(normal_sheet_header,"Close",_close_sheet)
  residential_header=HBoxContainer.new();layout.add_child(residential_header)
- var close_house=_button(residential_header,"×",_close_sheet);close_house.custom_minimum_size.x=62;close_house.accessibility_name="Close residence"
- residence_title=_label(residential_header,"",20);residence_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;residence_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- residence_level=_label(residential_header,"",17,Color("bde5a2"));residence_level.custom_minimum_size.x=62;residence_level.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ residence_level=_label(residential_header,"",17,Color("bde5a2"));residence_level.custom_minimum_size.x=62;residence_level.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT;residence_level.clip_text=true
+ residence_title=_label(residential_header,"",20);residence_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;residence_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;residence_title.clip_text=true
+ var residence_right=HBoxContainer.new();residence_right.custom_minimum_size.x=62;residence_right.alignment=BoxContainer.ALIGNMENT_END;residential_header.add_child(residence_right)
+ residence_close=_house_icon(residence_right,"Close residence","<path d='M6 6l12 12M18 6L6 18'/>",_close_sheet)
  residential_header.hide()
  workplace_header=HBoxContainer.new();layout.add_child(workplace_header)
- workplace_rate=_label(workplace_header,"",15,Color("f8db94"));workplace_rate.custom_minimum_size.x=74;workplace_rate.clip_text=true
- workplace_title=_label(workplace_header,"",19);workplace_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;workplace_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;workplace_title.clip_text=true
- workplace_full_icon=TextureRect.new();workplace_full_icon.custom_minimum_size=Vector2(74,38);workplace_full_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;workplace_full_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ # Equal-size side groups keep the building name centered even with two left-side indicators.
+ var workplace_left=HBoxContainer.new();workplace_left.add_theme_constant_override("separation",4);workplace_left.custom_minimum_size.x=100;workplace_header.add_child(workplace_left)
+ workplace_full_icon=TextureRect.new();workplace_full_icon.custom_minimum_size=Vector2(32,38);workplace_full_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;workplace_full_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  var star=Image.new();star.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24'><path fill='white' d='M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'/></svg>")
- workplace_full_icon.texture=ImageTexture.create_from_image(star);workplace_header.add_child(workplace_full_icon);workplace_header.hide()
+ workplace_full_icon.texture=ImageTexture.create_from_image(star);workplace_left.add_child(workplace_full_icon)
+ workplace_rate=_label(workplace_left,"",15,Color("f8db94"));workplace_rate.custom_minimum_size.x=64;workplace_rate.clip_text=true
+ workplace_title=_label(workplace_header,"",19);workplace_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;workplace_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;workplace_title.clip_text=true
+ var workplace_right=HBoxContainer.new();workplace_right.custom_minimum_size.x=100;workplace_right.alignment=BoxContainer.ALIGNMENT_END;workplace_header.add_child(workplace_right)
+ workplace_close=_house_icon(workplace_right,"Close workplace","<path d='M6 6l12 12M18 6L6 18'/>",_close_sheet)
+ workplace_header.hide()
  profession_silhouette=_filled_icon("<circle cx='12' cy='6' r='4'/><path d='M4 23v-5a8 8 0 0 1 16 0v5z'/>")
  build_tabs=HBoxContainer.new();build_tabs.add_theme_constant_override("separation",6);layout.add_child(build_tabs)
  var group=ButtonGroup.new()
@@ -340,8 +353,8 @@ func _ui():
   tab.add_theme_font_size_override("font_size",14);tab.toggle_mode=true;tab.button_group=group;tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   category_buttons[category]=tab
  build_tabs.hide()
- sheet_scroll=ScrollContainer.new();sheet_scroll.custom_minimum_size=Vector2(490,232);sheet_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;layout.add_child(sheet_scroll)
- sheet_content=VBoxContainer.new();sheet_content.custom_minimum_size.x=476;sheet_content.add_theme_constant_override("separation",7);sheet_scroll.add_child(sheet_content)
+ sheet_scroll=ScrollContainer.new();sheet_scroll.custom_minimum_size=Vector2(490,232);sheet_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;sheet_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;sheet_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.add_child(sheet_scroll)
+ sheet_content=VBoxContainer.new();sheet_content.custom_minimum_size.x=476;sheet_content.size_flags_horizontal=Control.SIZE_EXPAND_FILL;sheet_content.add_theme_constant_override("separation",7);sheet_scroll.add_child(sheet_content)
  sheet.hide()
  toast=_label(self,"",16,Color("f2d18a"));toast.position=Vector2(14,907);toast.size=Vector2(435,48);toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;toast.mouse_filter=Control.MOUSE_FILTER_IGNORE
  speed_label=_button(self,"Test",_open_test);speed_label.position=Vector2(464,907);speed_label.size=Vector2(64,42)
@@ -368,8 +381,9 @@ func _create_phenomenon_ui():
  phenomenon_indicator.hide()
  phenomenon_dim=ColorRect.new();phenomenon_dim.color=Color(0,0,0,0.58);phenomenon_dim.size=Vector2(540,960);phenomenon_dim.z_index=30
  phenomenon_dim.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(phenomenon_dim)
- var panel=PanelContainer.new();panel.position=Vector2(70,280);panel.size=Vector2(400,370);panel.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("a4c49a"),12));phenomenon_dim.add_child(panel)
- var col=VBoxContainer.new();col.add_theme_constant_override("separation",12);panel.add_child(col)
+ phenomenon_panel=PanelContainer.new();phenomenon_panel.size=Vector2(400,370);phenomenon_panel.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("a4c49a"),12));phenomenon_dim.add_child(phenomenon_panel)
+ phenomenon_panel.resized.connect(func():_center_popup(phenomenon_panel));_center_popup(phenomenon_panel)
+ var col=VBoxContainer.new();col.add_theme_constant_override("separation",12);phenomenon_panel.add_child(col)
  phenomenon_art=TextureRect.new();phenomenon_art.custom_minimum_size=Vector2(0,124);phenomenon_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;phenomenon_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;col.add_child(phenomenon_art)
  phenomenon_title=_label(col,"",23);phenomenon_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;phenomenon_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  phenomenon_effect=_label(col,"",17);phenomenon_effect.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;phenomenon_effect.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -386,7 +400,7 @@ func _show_phenomenon(event:Dictionary):
  phenomenon_effect.text=data.effect
  if id=="cyberattack":phenomenon_effect.text="%d workplace(s) hacked. "%event.affected+data.effect
  phenomenon_duration.text="Duration: Until each workplace is repaired" if id=="cyberattack" else "Duration: "+_lab_time(data.seconds)
- phenomenon_dim.show();_refresh_phenomenon()
+ phenomenon_dim.show();phenomenon_panel.size=Vector2(400,370);phenomenon_panel.set_deferred("size",Vector2(400,370));_center_popup(phenomenon_panel);_refresh_phenomenon()
 
 func _refresh_phenomenon():
  var event=city.active_phenomenon
@@ -423,12 +437,41 @@ func _toggle_build_mode():
 func _empty_build_tile(p:Vector2i)->bool:
  return city.inside(p) and not city.roads.has(p) and city.building_at(p)<0
 
+func _center_popup(popup:Control):
+ if is_instance_valid(popup):popup.position=(POPUP_VIEWPORT-popup.size)/2.0
+
+func _recenter_sheet():
+ if not is_instance_valid(sheet):return
+ _center_popup(sheet)
+ if sheet_kind=="residential" and is_instance_valid(shuttle_tray) and shuttle_tray.visible:sheet.position.x=HOUSE_WITH_SHUTTLE_X
+
+func _apply_sheet_geometry():
+ if not is_instance_valid(sheet):return
+ sheet.size=sheet_target_size
+ _recenter_sheet()
+
+func _settle_sheet_geometry():
+ sheet_settle_pending=false
+ if sheet.visible:_apply_sheet_geometry()
+
+func _set_sheet_geometry(requested:Vector2):
+ sheet_target_size=requested
+ _apply_sheet_geometry()
+ # Old content may hold a large minimum until the container layout settles.
+ # Use the latest requested geometry, even if several popups open in one frame.
+ if not sheet_settle_pending:
+  sheet_settle_pending=true
+  _settle_sheet_geometry.call_deferred()
+  get_tree().process_frame.connect(func():
+   if sheet.visible:_apply_sheet_geometry()
+  ,CONNECT_ONE_SHOT)
+
 func _clear_sheet(kind:String,title:String):
  premium_token=0
  relocating_workplace=-1
  if kind!="build":_set_build_mode(false)
  gallery_exchange_token=""
- sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null
+ sheet_kind=kind;sheet_title.text=title;sheet_title.tooltip_text=title;info=null;gene_a=null;gene_b=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
  workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_repair_button=null;workplace_rotate=null;workplace_move=null;workplace_sell=null;workplace_sale_confirm=null
@@ -443,9 +486,7 @@ func _clear_sheet(kind:String,title:String):
  sheet_scroll.custom_minimum_size=Vector2(366 if house_popup else 490,496 if residential else (186 if kind=="build" else 232))
  sheet_content.custom_minimum_size.x=354 if house_popup else 476
  var popup_size=HOUSE_POPUP_SIZE if residential else Vector2(400 if house_popup else 524,300)
- sheet.position=HOUSE_POPUP_POSITION if residential else (Vector2(70,370) if house_popup else Vector2(8,597))
- sheet.size=popup_size
- sheet.set_deferred("size",popup_size)
+ _set_sheet_geometry(popup_size)
  sheet_scroll.scroll_vertical=0
  for child in sheet_content.get_children():sheet_content.remove_child(child);child.queue_free()
  sheet.show()
@@ -649,9 +690,7 @@ func _resize_house_popup(beds:int):
  var height=304.0+64.0*(rows-1)
  if is_instance_valid(tenant_area):tenant_area.custom_minimum_size.y=58.0*rows+6.0*(rows-1)
  sheet_scroll.custom_minimum_size.y=height-64
- sheet.position=Vector2(HOUSE_POPUP_POSITION.x,520-height/2)
- sheet.size=Vector2(HOUSE_POPUP_SIZE.x,height)
- sheet.set_deferred("size",Vector2(HOUSE_POPUP_SIZE.x,height))
+ _set_sheet_geometry(Vector2(HOUSE_POPUP_SIZE.x,height))
 
 func _house_icon(parent:Node,title:String,path:String,cb:Callable)->Button:
  var b=_button(parent,"",cb);b.accessibility_name=title;b.tooltip_text=title;b.custom_minimum_size=Vector2(44,44)
@@ -672,7 +711,7 @@ func _create_tenant_detail():
  detail_dim=ColorRect.new();detail_dim.color=Color(0,0,0,0.30);detail_dim.mouse_filter=Control.MOUSE_FILTER_STOP
  add_child(detail_dim);detail_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);detail_dim.hide()
  tenant_detail=PanelContainer.new();tenant_detail.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12))
- add_child(tenant_detail);tenant_detail.position=Vector2(70,345);tenant_detail.size=Vector2(HOUSE_POPUP_SIZE.x,270)
+ add_child(tenant_detail);tenant_detail.size=Vector2(HOUSE_POPUP_SIZE.x,270);tenant_detail.resized.connect(func():_center_popup(tenant_detail));_center_popup(tenant_detail)
  var col=VBoxContainer.new();col.add_theme_constant_override("separation",8);tenant_detail.add_child(col)
  var body=HBoxContainer.new();body.add_theme_constant_override("separation",12);col.add_child(body)
  var art=TextureRect.new();art.texture=tenant_icon;art.custom_minimum_size=Vector2(104,104);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;body.add_child(art)
@@ -702,7 +741,7 @@ func _resize_tenant_detail():
  var height=320.0 if detail_edit_row.visible else 270.0
  tenant_detail.size=Vector2(HOUSE_POPUP_SIZE.x,height)
  tenant_detail.set_deferred("size",Vector2(HOUSE_POPUP_SIZE.x,height))
- tenant_detail.position=Vector2(HOUSE_POPUP_POSITION.x,(960-height)/2)
+ _center_popup(tenant_detail)
 
 func _open_tenant_detail(j:int):
  if j<0 or j>=city.clones.size():return
@@ -747,11 +786,11 @@ func _refresh_tenant_detail():
  detail_find_button.tooltip_text=city.workplace_issue_error(c.building)
 
 func _create_vacancy_panel():
- vacancy_panel=PanelContainer.new();vacancy_panel.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12));add_child(vacancy_panel)
+ vacancy_panel=PanelContainer.new();vacancy_panel.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12));add_child(vacancy_panel);vacancy_panel.resized.connect(func():_center_popup(vacancy_panel))
  var col=VBoxContainer.new();col.add_theme_constant_override("separation",8);vacancy_panel.add_child(col)
  vacancy_title=_label(col,"",20);vacancy_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  vacancy_scroll=ScrollContainer.new();vacancy_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;vacancy_scroll.custom_minimum_size=Vector2(366,160);col.add_child(vacancy_scroll)
- vacancy_list=VBoxContainer.new();vacancy_list.custom_minimum_size.x=354;vacancy_list.add_theme_constant_override("separation",6);vacancy_scroll.add_child(vacancy_list)
+ vacancy_list=VBoxContainer.new();vacancy_list.custom_minimum_size.x=354;vacancy_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;vacancy_list.add_theme_constant_override("separation",6);vacancy_scroll.add_child(vacancy_list)
  vacancy_back=_button(col,"Back",_return_from_vacancies)
  vacancy_panel.hide()
 
@@ -773,7 +812,7 @@ func _open_vacancies(j:int,origin_kind:String):
  var list_height=clampf(choices.size()*74.0,78,460)
  vacancy_scroll.custom_minimum_size.y=list_height
  vacancy_panel.size=Vector2(400,list_height+92);vacancy_panel.set_deferred("size",Vector2(400,list_height+92))
- vacancy_panel.position=Vector2(70,(960-list_height-92)/2)
+ _center_popup(vacancy_panel)
  vacancy_panel.show();_refresh_vacancies()
 
 func _refresh_vacancies():
@@ -1027,7 +1066,7 @@ func _open_workplace(i:int):
  if b.kind=="Genesis Lab":
   _open_lab(i);return
  _clear_sheet("workplace",b.kind)
- workplace_title.text=b.kind;workplace_title.tooltip_text=city.workplace_label(i)
+ workplace_title.text=b.kind;workplace_title.tooltip_text=city.workplace_label(i);workplace_title.add_theme_font_size_override("font_size",15 if b.kind.length()>18 else 19)
  workplace_timer=_button(sheet_content,"",_restart_selected_work)
  workplace_timer.add_theme_font_size_override("font_size",14)
  workplace_repair_button=_button(sheet_content,"",_start_selected_repair)
@@ -1058,7 +1097,6 @@ func _open_workplace(i:int):
  workplace_rotate=_button(actions,"Rotate",_rotate_workplace);workplace_rotate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  workplace_move=_button(actions,"Relocate",_begin_workplace_move);workplace_move.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  workplace_sell=_button(actions,"Sell",_open_workplace_sale);workplace_sell.size_flags_horizontal=Control.SIZE_EXPAND_FILL;workplace_sell.clip_text=true;workplace_sell.add_theme_font_size_override("font_size",14)
- _house_icon(actions,"Close workplace","<path d='M6 6l12 12M18 6L6 18'/>",_close_sheet)
  _resize_workplace(false)
  _refresh();queue_redraw()
 
@@ -1147,7 +1185,7 @@ func _restart_selected_work():
 func _resize_workplace(with_issue:bool):
  var height=clampf(176+55*workplace_slots.size(),270,750)+(66 if with_issue else 0)
  sheet_scroll.custom_minimum_size.y=height-64
- sheet.position=Vector2(70,minf(520,900-height/2)-height/2);sheet.size=Vector2(400,height);sheet.set_deferred("size",Vector2(400,height))
+ _set_sheet_geometry(Vector2(400,height))
 
 func _start_selected_repair():
  if sheet_kind!="workplace":return
@@ -1274,7 +1312,7 @@ func _premium_result(error:String,message:String)->Dictionary:
 
 func _open_premium_confirm(title:String,description:String,cost:int,coin_cost:int,action:Callable,back:Callable):
  _clear_sheet("premium_confirm",title)
- sheet.position=Vector2(70,320);sheet.size=Vector2(400,350);sheet.set_deferred("size",Vector2(400,350))
+ _set_sheet_geometry(Vector2(400,350))
  sheet_scroll.custom_minimum_size=Vector2(366,282);sheet_content.custom_minimum_size.x=354
  var detail=_label(sheet_content,description,16);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  _label(sheet_content,"%d Gene Shard(s) · Balance %d"%[cost,city.gene_shards],16,Color("83e1eb"))
@@ -1306,7 +1344,7 @@ func _open_premium_confirm(title:String,description:String,cost:int,coin_cost:in
   premium_token=0;back.call())
  # Container minimums from the previous menu settle on the next frame.
  get_tree().process_frame.connect(func():
-  if sheet_kind=="premium_confirm" and premium_token==token:sheet.size=Vector2(400,350)
+  if sheet_kind=="premium_confirm" and premium_token==token:_apply_sheet_geometry()
  ,CONNECT_ONE_SHOT)
 
 
@@ -1369,7 +1407,7 @@ func _confirm_conversion(amount:int):
 
 func _open_packs(source:String="Shop"):
  _clear_sheet("packs","Premium creature pack")
- sheet.position=Vector2(8,340);sheet.size=Vector2(524,520);sheet.set_deferred("size",Vector2(524,520))
+ _set_sheet_geometry(Vector2(524,520))
  sheet_scroll.custom_minimum_size=Vector2(490,450)
  var odds=_label(sheet_content,"5 random cards · 10 Gene Shards\nFour draws: Common 45%, Uncommon 35%, Rare 17%, Legendary 3%.\nGuaranteed fifth: Rare 90%, Legendary 10%.\nCards are equally likely within each rarity. Duplicates allowed.",16)
  odds.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1410,7 +1448,7 @@ func _reward_text(item:Dictionary,reveal:bool=false)->String:
 
 func _open_rewards(message:String=""):
  _clear_sheet("rewards","Daily rewards")
- sheet.position=Vector2(8,160);sheet.size=Vector2(524,704);sheet.set_deferred("size",Vector2(524,704))
+ _set_sheet_geometry(Vector2(524,704))
  sheet_scroll.custom_minimum_size=Vector2(490,630)
  reward_daily_cells.clear();reward_achievement_buttons.clear();reward_achievement_labels.clear();reward_claim_button=null
  var tabs=HBoxContainer.new();sheet_content.add_child(tabs)
@@ -1518,7 +1556,7 @@ func _open_gallery():
 
 func _gallery_layout():
  _clear_sheet("gallery","Gallery")
- sheet.position=Vector2(8,140);sheet.size=Vector2(524,744);sheet.set_deferred("size",Vector2(524,744))
+ _set_sheet_geometry(Vector2(524,744))
  sheet_scroll.custom_minimum_size=Vector2(490,670)
  gallery_tabs.clear();gallery_cards.clear();gallery_exchange_buttons.clear()
  gallery_exchange_token="";gallery_confirm=null;gallery_back=null;gallery_status=null;gallery_category=null;gallery_rarity=null;gallery_sort=null;gallery_search=null
@@ -1656,7 +1694,7 @@ func _gallery_creature_detail(id:String):
 
 func _open_surveys():
  _clear_sheet("surveys","Wildlife Surveys")
- sheet.position=Vector2(8,140);sheet.size=Vector2(524,744);sheet.set_deferred("size",Vector2(524,744))
+ _set_sheet_geometry(Vector2(524,744))
  sheet_scroll.custom_minimum_size=Vector2(490,670)
  survey_buttons.clear();survey_rows.clear();survey_cancel_pending=false
  survey_progress=_label(sheet_content,"",19,Color("bde5a2"));survey_progress.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1779,7 +1817,7 @@ func _open_test():
 func _open_lab(i:int):
  selected=i
  _clear_sheet("lab","Genesis Lab")
- sheet.position=Vector2(70,390);sheet.size=Vector2(400,180);sheet.set_deferred("size",Vector2(400,180))
+ _set_sheet_geometry(Vector2(400,180))
  sheet_scroll.custom_minimum_size=Vector2(366,110)
  var slots=HBoxContainer.new();slots.add_theme_constant_override("separation",7);sheet_content.add_child(slots)
  for n in range(3):
@@ -1797,7 +1835,7 @@ func _open_lab_splice(slot:int):
  if i<0 or i>=city.buildings.size() or city.buildings[i].kind!="Genesis Lab":return
  _clear_sheet("lab_splice","Splicing Table")
  selected=i;lab_selected_slot=slot
- sheet.position=Vector2(70,162);sheet.size=Vector2(400,636);sheet.set_deferred("size",Vector2(400,636))
+ _set_sheet_geometry(Vector2(400,636))
  sheet_scroll.custom_minimum_size=Vector2(366,564)
  lab_housing=_label(sheet_content,"",15,Color("d0e3d6"))
  lab_splice_view=VBoxContainer.new();sheet_content.add_child(lab_splice_view)
@@ -1807,7 +1845,7 @@ func _open_lab_splice(slot:int):
  _label(genes,"+",20,Color("83e1eb"))
  var right=VBoxContainer.new();right.size_flags_horizontal=Control.SIZE_EXPAND_FILL;genes.add_child(right)
  _label(right,"Gene B",13,Color("b0cec0"));gene_b=_create_lab_picker(right,1)
- _label(lab_splice_view,"Bright: formula available  •  Dim: none yet",13,Color("b0cec0"))
+ _label(lab_splice_view,"Bright: new discovery  •  Dim: no new discovery",13,Color("b0cec0"))
  lab_preview=_label(lab_splice_view,"",18);lab_preview.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;lab_preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  lab_preview.custom_minimum_size.y=48
  lab_action=_button(lab_splice_view,"Splice • 1 ready clone",_splice)
@@ -1871,11 +1909,11 @@ func _update_lab_hints():
   var bright:Array=[]
   var dark:Array=[]
   for item in picker.buttons:
-   var available=city.splice_category_available(item) if picker.category=="" else city.splice_available(item)
+   var available=city.splice_category_discovery_available(item) if picker.category=="" else city.splice_discovery_available(item)
    var button:Button=picker.buttons[item]
    button.modulate=Color("bde5a2") if available else Color("788681")
    var chosen=picker.category!="" and picker.selected==item
-   button.accessibility_name=item+(" — selected" if chosen else "")+(" — at least one formula available" if available else " — no available formula")
+   button.accessibility_name=item+(" — selected" if chosen else "")+(" — new discovery possible" if available else " — no new discovery")
    if button.get_meta("gene_selected",false)!=chosen:
     button.set_meta("gene_selected",chosen)
     for state in ["normal","hover","pressed"]:
