@@ -147,7 +147,8 @@ const HOUSE_WITH_SHUTTLE_X=42.0
 var zoom_controls:HBoxContainer
 const HOUSE_POPUP_SIZE=Vector2(400,560)
 const HOUSE_POPUP_POSITION=Vector2(70,200)
-const POPUP_VIEWPORT=Vector2(540,960)
+const DESIGN_VIEWPORT=Vector2(540,960)
+var last_layout_size=DESIGN_VIEWPORT
 var tenant_icon:ImageTexture
 var house_upgrade_button:Button
 var house_remove_button:Button
@@ -242,6 +243,8 @@ func _ready():
  locked_icon=_filled_icon("<path d='M2 22V10l7-4v5l7-4v5h3V3h3v19z'/>")
  locked_road_icon=_filled_icon("<path d='M12 3l12 9-12 9L0 12z'/>")
  _ui()
+ resized.connect(_layout_for_viewport)
+ _layout_for_viewport()
  if persistence_enabled:_load_saved_city()
  _refresh()
 
@@ -318,8 +321,8 @@ func _ui():
  build_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  build_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE;build_hint.hide()
  zoom_controls=HBoxContainer.new();zoom_controls.position=Vector2(420,184);add_child(zoom_controls)
- _button(zoom_controls,"−",func():_zoom_at(0.85,Vector2(270,450)))
- _button(zoom_controls,"+",func():_zoom_at(1.18,Vector2(270,450)))
+ _button(zoom_controls,"−",func():_zoom_at(0.85,size/2.0-Vector2(0,30)))
+ _button(zoom_controls,"+",func():_zoom_at(1.18,size/2.0-Vector2(0,30)))
  var status=HBoxContainer.new();status.position=Vector2(70,124);status.size.x=390;add_child(status)
  ready_label=_label(status,"",15,Color("afd8c5"))
  sheet=PanelContainer.new();sheet.size=Vector2(524,300);sheet.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("55766a"),12));add_child(sheet)
@@ -353,7 +356,7 @@ func _ui():
   tab.add_theme_font_size_override("font_size",14);tab.toggle_mode=true;tab.button_group=group;tab.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   category_buttons[category]=tab
  build_tabs.hide()
- sheet_scroll=ScrollContainer.new();sheet_scroll.custom_minimum_size=Vector2(490,232);sheet_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;sheet_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;sheet_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.add_child(sheet_scroll)
+ sheet_scroll=ScrollContainer.new();sheet_scroll.custom_minimum_size=Vector2(490,232);sheet_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;sheet_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER;sheet_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;sheet_scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.add_child(sheet_scroll)
  sheet_content=VBoxContainer.new();sheet_content.custom_minimum_size.x=476;sheet_content.size_flags_horizontal=Control.SIZE_EXPAND_FILL;sheet_content.add_theme_constant_override("separation",7);sheet_scroll.add_child(sheet_content)
  sheet.hide()
  toast=_label(self,"",16,Color("f2d18a"));toast.position=Vector2(14,907);toast.size=Vector2(435,48);toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;toast.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -380,7 +383,7 @@ func _create_phenomenon_ui():
  phenomenon_timer.clip_text=true;phenomenon_timer.mouse_filter=Control.MOUSE_FILTER_IGNORE
  phenomenon_indicator.hide()
  phenomenon_dim=ColorRect.new();phenomenon_dim.color=Color(0,0,0,0.58);phenomenon_dim.size=Vector2(540,960);phenomenon_dim.z_index=30
- phenomenon_dim.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(phenomenon_dim)
+ phenomenon_dim.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(phenomenon_dim);phenomenon_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  phenomenon_panel=PanelContainer.new();phenomenon_panel.size=Vector2(400,370);phenomenon_panel.add_theme_stylebox_override("panel",_style(Color("1e352f"),Color("a4c49a"),12));phenomenon_dim.add_child(phenomenon_panel)
  phenomenon_panel.resized.connect(func():_center_popup(phenomenon_panel));_center_popup(phenomenon_panel)
  var col=VBoxContainer.new();col.add_theme_constant_override("separation",12);phenomenon_panel.add_child(col)
@@ -437,13 +440,43 @@ func _toggle_build_mode():
 func _empty_build_tile(p:Vector2i)->bool:
  return city.inside(p) and not city.roads.has(p) and city.building_at(p)<0
 
+# The game keeps a 540×960 minimum design area, but Godot expands the
+# logical viewport on wider or taller screens. Never center on design constants.
 func _center_popup(popup:Control):
- if is_instance_valid(popup):popup.position=(POPUP_VIEWPORT-popup.size)/2.0
+ if not is_instance_valid(popup):return
+ # Modal parents are the root or its full-rect dimmer (same origin).
+ popup.position=(size-popup.size)/2.0
+
+func _shuttle_rest()->Vector2:
+ return Vector2(size.x-90,SHUTTLE_REST.y)
+
+func _layout_for_viewport():
+ if not is_instance_valid(sheet):return
+ # Preserve map pan relative to screen center as the viewport changes.
+ origin+=(size-last_layout_size)/2.0
+ last_layout_size=size
+ header.size.x=size.x-16
+ shuttle_button.position.x=size.x-56
+ build_hint.position.x=(size.x-build_hint.size.x)/2.0
+ phenomenon_indicator.position.x=(size.x-phenomenon_indicator.size.x)/2.0
+ toast.position.y=size.y-53
+ toast.size.x=size.x-105
+ speed_label.position=Vector2(size.x-76,size.y-53)
+ zoom_controls.position.x=size.x-(210 if shuttle_tray.visible else 120)
+ if is_instance_valid(shuttle_tween):shuttle_tween.kill()
+ shuttle_tray.position=_shuttle_rest() if shuttle_tray.visible else Vector2(size.x,SHUTTLE_REST.y)
+ # Full-rect anchors size both dimmers to the live viewport.
+ _recenter_sheet()
+ _center_popup(tenant_detail)
+ _center_popup(vacancy_panel)
+ _center_popup(phenomenon_panel)
+ _sync_placement_actions()
+ queue_redraw()
 
 func _recenter_sheet():
  if not is_instance_valid(sheet):return
  _center_popup(sheet)
- if sheet_kind=="residential" and is_instance_valid(shuttle_tray) and shuttle_tray.visible:sheet.position.x=HOUSE_WITH_SHUTTLE_X
+ if sheet_kind=="residential" and is_instance_valid(shuttle_tray) and shuttle_tray.visible:sheet.position.x=minf(sheet.position.x,_shuttle_rest().x-sheet.size.x-8)
 
 func _apply_sheet_geometry():
  if not is_instance_valid(sheet):return
@@ -592,12 +625,12 @@ func _sync_placement_actions():
  _hide_placement_actions()
  if not Model.SPECS.has(mode) and mode not in TERRAIN_OPTIONS and mode not in ["Move tenant","Move decoration","Move road"]:return
  cancel_button.show()
- cancel_button.position=Vector2(476,238)
+ cancel_button.position=Vector2(size.x-64,238)
  if not Model.SPECS.has(mode) or not blueprint_selected:return
  var footprint=city.footprint(mode,face)
  var c=(center(target_tile)+center(target_tile+footprint-Vector2i.ONE))/2.0
  var top=center(target_tile).y-32*zoom
- var p=Vector2(clampf(c.x-72,64,388),clampf(top-54,236,850))
+ var p=Vector2(clampf(c.x-72,64,size.x-152),clampf(top-54,236,size.y-110))
  rotate_button.position=p;confirmation.position=p+Vector2(50,0);cancel_button.position=p+Vector2(100,0)
  rotate_button.show();confirmation.show()
  confirmation.disabled=_preview_error()!=""
@@ -789,7 +822,7 @@ func _create_vacancy_panel():
  vacancy_panel=PanelContainer.new();vacancy_panel.add_theme_stylebox_override("panel",_style(Color("233b32"),Color("a4c49a"),12));add_child(vacancy_panel);vacancy_panel.resized.connect(func():_center_popup(vacancy_panel))
  var col=VBoxContainer.new();col.add_theme_constant_override("separation",8);vacancy_panel.add_child(col)
  vacancy_title=_label(col,"",20);vacancy_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- vacancy_scroll=ScrollContainer.new();vacancy_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;vacancy_scroll.custom_minimum_size=Vector2(366,160);col.add_child(vacancy_scroll)
+ vacancy_scroll=ScrollContainer.new();vacancy_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;vacancy_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER;vacancy_scroll.custom_minimum_size=Vector2(366,160);col.add_child(vacancy_scroll)
  vacancy_list=VBoxContainer.new();vacancy_list.custom_minimum_size.x=354;vacancy_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;vacancy_list.add_theme_constant_override("separation",6);vacancy_scroll.add_child(vacancy_list)
  vacancy_back=_button(col,"Back",_return_from_vacancies)
  vacancy_panel.hide()
@@ -907,7 +940,7 @@ func _create_shuttle_tray():
  shuttle_tray_title=_label(row,"0/6",12);shuttle_tray_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;shuttle_tray_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  shuttle_close_button=_house_icon(row,"Close shuttle","<path d='M6 6l12 12M18 6L6 18'/>",_close_shuttle_tray)
  shuttle_slots=VBoxContainer.new();shuttle_slots.add_theme_constant_override("separation",3);col.add_child(shuttle_slots)
- shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.size=Vector2(SHUTTLE_WIDTH,SHUTTLE_HEIGHT);shuttle_tray.hide()
+ shuttle_tray.position=Vector2(size.x,SHUTTLE_REST.y);shuttle_tray.size=Vector2(SHUTTLE_WIDTH,SHUTTLE_HEIGHT);shuttle_tray.hide()
 
 func _open_shuttle():
  if shuttle_tray.visible:_close_shuttle_tray();return
@@ -920,18 +953,18 @@ func _show_shuttle_tray():
  shuttle_tray.size=Vector2(SHUTTLE_WIDTH,SHUTTLE_HEIGHT)
  shuttle_tray.set_deferred("size",Vector2(SHUTTLE_WIDTH,SHUTTLE_HEIGHT))
  if shuttle_tray.visible:return
- if sheet_kind=="residential" and sheet.visible:sheet.position.x=HOUSE_WITH_SHUTTLE_X
- zoom_controls.position.x=330
+ if sheet_kind=="residential" and sheet.visible:sheet.position.x=minf(sheet.position.x,_shuttle_rest().x-sheet.size.x-8)
+ zoom_controls.position.x=size.x-210
  if is_instance_valid(shuttle_tween):shuttle_tween.kill()
- shuttle_tray.position=Vector2(540,SHUTTLE_REST.y);shuttle_tray.show()
- shuttle_tween=create_tween();shuttle_tween.tween_property(shuttle_tray,"position",SHUTTLE_REST,0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+ shuttle_tray.position=Vector2(size.x,SHUTTLE_REST.y);shuttle_tray.show()
+ shuttle_tween=create_tween();shuttle_tween.tween_property(shuttle_tray,"position",_shuttle_rest(),0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _close_shuttle_tray():
  if not is_instance_valid(shuttle_tray):return
  if is_instance_valid(shuttle_tween):shuttle_tween.kill()
- if shuttle_tray.visible and sheet_kind=="residential" and sheet.visible:sheet.position.x=HOUSE_POPUP_POSITION.x
- zoom_controls.position.x=420
- shuttle_tray.hide();shuttle_tray.position=Vector2(540,SHUTTLE_REST.y)
+ if shuttle_tray.visible and sheet_kind=="residential" and sheet.visible:_center_popup(sheet)
+ zoom_controls.position.x=size.x-120
+ shuttle_tray.hide();shuttle_tray.position=Vector2(size.x,SHUTTLE_REST.y)
 
 func _refresh_shuttle_seats():
  if not is_instance_valid(shuttle_slots):return
@@ -1806,7 +1839,7 @@ func _open_test():
  _button(sheet_content,"Toggle 1× / 10× speed",func():speed=10.0 if speed==1.0 else 1.0;_say("Simulation speed: %d×"%int(speed)))
  _button(sheet_content,"Save now",func():_say("City saved." if _save_now() else "Could not save city."))
  _button(sheet_content,"Reset test city",_open_reset_confirm)
- _button(sheet_content,"Reset map view",func():zoom=0.49;origin=Vector2(270,305);_close_sheet())
+ _button(sheet_content,"Reset map view",func():zoom=0.49;origin=size/2.0-Vector2(0,175);_close_sheet())
  _button(sheet_content,"Test only: grant sample creature cards",func():
   gallery_debug_serial+=1
   city.grant_card("C001","debug-%d-a"%gallery_debug_serial,2)

@@ -16,9 +16,9 @@ func check(ok:bool,label:String):
  count+=1
  if ok:print("PASS ",label)
  else:failures+=1;push_error("FAIL "+label)
-func centered(popup:Control)->bool:
+func centered(popup:Control,viewport_size:Vector2=Vector2(540,960))->bool:
  var r=popup.get_global_rect()
- var ok=r.get_center().distance_to(Vector2(270,480))<1.1 and r.position.x>=0 and r.position.y>=0 and r.end.x<=540 and r.end.y<=960
+ var ok=r.get_center().distance_to(viewport_size/2.0)<1.1 and r.position.x>=0 and r.position.y>=0 and r.end.x<=viewport_size.x+0.1 and r.end.y<=viewport_size.y+0.1
  if not ok:print("Popup geometry: ",r)
  return ok
 func _initialize():
@@ -867,6 +867,60 @@ func run():
  check(not ui.lab_action.disabled and ui.lab_preview.text.contains("Merchant"),"dim known recipe remains reproducible")
  ui.lab_action.pressed.emit()
  check(ui.city.pending_splices.size()==1 and ui.sheet_kind=="lab","reproduction starts from dim selections")
+ # Exercise real Window stretch transforms rather than only the 540×960 fixture.
+ ui._close_sheet();ui.city=load("res://city_model.gd").new()
+ check(ProjectSettings.get_setting("display/window/stretch/aspect")=="expand","project uses expand aspect without forced 9:16 letterbox")
+ root.content_scale_size=Vector2i(540,960)
+ root.content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+ root.content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
+ for screen in [Vector2i(360,640),Vector2i(720,1600),Vector2i(1080,2340),Vector2i(800,1280),Vector2i(1200,1600)]:
+  root.size=screen
+  await process_frame;await process_frame;await process_frame
+  var screen_name="%d×%d"%[screen.x,screen.y]
+  var logical:Vector2=ui.size
+  print("Screen ",screen_name," logical ",logical)
+  check(absf(logical.aspect()-Vector2(screen).aspect())<0.01 and logical.x>=539 and logical.y>=959,screen_name+" expands logical viewport to actual screen ratio")
+  for entry in popup_cases:
+   entry[1].call()
+   await process_frame;await process_frame;await process_frame
+   check(ui.sheet.visible and centered(ui.sheet,logical),screen_name+" "+entry[0]+" centered")
+   check((root.get_final_transform()*ui.sheet.get_global_rect().get_center()).distance_to(Vector2(screen)/2.0)<2.0,screen_name+" "+entry[0]+" physical center")
+   var sheet_rect=ui.sheet.get_global_rect()
+   var content_rect=ui.sheet_content.get_global_rect()
+   check(absf((content_rect.position.x-sheet_rect.position.x)-(sheet_rect.end.x-content_rect.end.x))<1.1,screen_name+" "+entry[0]+" equal side margins")
+  ui._open_residence(1);ui._open_tenant_detail(0)
+  await process_frame;await process_frame
+  check(centered(ui.sheet,logical) and centered(ui.tenant_detail,logical) and ui.detail_dim.size.is_equal_approx(logical),screen_name+" residence and tenant overlay with full dimmer")
+  ui._open_vacancies(0,"tenant")
+  await process_frame;await process_frame
+  check(centered(ui.vacancy_panel,logical),screen_name+" vacancy centered")
+  ui._close_sheet();ui.city.phenomenon_tier=2;ui.city.active_phenomenon.clear();ui.city._phenomenon_start("productivity")
+  ui._show_phenomenon(ui.city.latest_phenomenon_event)
+  await process_frame;await process_frame
+  check(centered(ui.phenomenon_panel,logical) and ui.phenomenon_dim.size.is_equal_approx(logical),screen_name+" phenomenon centered and dimmer covers screen")
+  ui.phenomenon_confirm.pressed.emit()
+  ui._open_workplace(0);ui.city.maintenance_wait=0
+  ui.city._raise_issue(0,"Plumbing");ui._refresh()
+  await process_frame;await process_frame;await process_frame
+  check(centered(ui.sheet,logical) and ui.workplace_repair_button.visible,screen_name+" damaged workplace centered after growing")
+  check(ui.header.get_global_rect().end.x<=logical.x and ui.speed_label.get_global_rect().end.y<=logical.y and ui.shuttle_button.get_global_rect().end.x<=logical.x,screen_name+" HUD stays within screen")
+  ui._close_sheet();ui.city=load("res://city_model.gd").new()
+ # Resize while a popup is open (split-screen or device-size change).
+ ui._open_lab(2)
+ root.size=Vector2i(720,1600)
+ await process_frame;await process_frame;await process_frame
+ check(centered(ui.sheet,ui.size),"open Genesis Lab recenters on viewport resize")
+ root.size=Vector2i(540,960)
+ await process_frame;await process_frame;await process_frame
+ check(centered(ui.sheet),"open Genesis Lab recenters on return to 9:16")
+ ui._open_build(Vector2i(0,0),"Workplaces")
+ await process_frame;await process_frame;await process_frame
+ var scroll_test=ui.sheet_scroll.get_global_rect().get_center()
+ var wheel=InputEventMouseButton.new();wheel.position=scroll_test;wheel.button_index=MOUSE_BUTTON_WHEEL_DOWN;wheel.pressed=true
+ root.push_input(wheel)
+ await process_frame;await process_frame
+ check(ui.sheet_scroll.scroll_vertical>0 and not ui.sheet_scroll.get_v_scroll_bar().visible,"outer popup scrolls with wheel without asymmetric scrollbar gutter")
+
  ui.set_process(true)
  print("UI RESULT ",count-failures," passed, ",failures," failed")
  quit(1 if failures else 0)
