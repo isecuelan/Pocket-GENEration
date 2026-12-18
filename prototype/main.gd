@@ -7,6 +7,15 @@ const TERRAIN_OPTIONS=["Grass","Plains","New road"]
 const NO_TILE=Vector2i(2147483647,2147483647) # negative grid coordinates are legitimate
 var city=Model.new()
 var expansion_button:Button
+var shard_expansion_button:Button
+var premium_confirm_button:Button
+var premium_back_button:Button
+var premium_feedback:Label
+var premium_serial=0
+var premium_token=0
+var shop_conversion_buttons:Dictionary={}
+var shop_balance:Label
+var pack_button:Button
 var persistence_enabled=true
 var save_directory="user://pocket_generation"
 var saves:SaveStore
@@ -24,6 +33,7 @@ var build_button:Button
 var build_hint:Label
 var face=3
 var selected=-1
+var relocating_workplace=-1
 var move_source=NO_TILE
 var target_tile=NO_TILE
 var speed=1.0
@@ -65,6 +75,7 @@ var workplace_timer:Button
 var workplace_repair_button:Button
 var maintenance_icons:Dictionary={}
 var workplace_rotate:Button
+var workplace_move:Button
 var workplace_sell:Button
 var workplace_sale_confirm:Button
 var employee_choices:Dictionary={}
@@ -350,19 +361,21 @@ func _empty_build_tile(p:Vector2i)->bool:
  return city.inside(p) and not city.roads.has(p) and city.building_at(p)<0
 
 func _clear_sheet(kind:String,title:String):
+ premium_token=0
+ relocating_workplace=-1
  if kind!="build":_set_build_mode(false)
  gallery_exchange_token=""
  sheet_kind=kind;sheet_title.text=title;info=null;gene_a=null;gene_b=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
- workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_repair_button=null;workplace_rotate=null;workplace_sell=null;workplace_sale_confirm=null
+ workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_repair_button=null;workplace_rotate=null;workplace_move=null;workplace_sell=null;workplace_sale_confirm=null
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
  build_tabs.visible=kind=="build"
  var residential=kind=="residential"
  var workplace=kind=="workplace"
- var house_popup=residential or kind in ["residence_removal","workplace","worker_picker","workplace_sale","lab","lab_splice"]
+ var house_popup=residential or kind in ["residence_removal","workplace","worker_picker","workplace_sale","lab","lab_splice","premium_confirm"]
  normal_sheet_header.visible=not residential and not workplace;residential_header.visible=residential;workplace_header.visible=workplace
  sheet_scroll.custom_minimum_size=Vector2(366 if house_popup else 490,496 if residential else (186 if kind=="build" else 232))
  sheet_content.custom_minimum_size.x=354 if house_popup else 476
@@ -375,6 +388,8 @@ func _clear_sheet(kind:String,title:String):
  sheet.show()
 
 func _close_sheet():
+ relocating_workplace=-1
+ premium_token=0
  gallery_exchange_token=""
  _close_shuttle_tray();_close_vacancy();_close_tenant_detail();chosen_tenant=-1;transfer_clone=-1
  if build_mode:toast.text=""
@@ -490,15 +505,21 @@ func _rotate_blueprint():
 
 func _preview_error()->String:
  if not Model.SPECS.has(mode):return "Choose a structure."
- return city.placement_error(mode,target_tile,face)
+ return city.workplace_move_error(relocating_workplace,target_tile,face) if relocating_workplace>=0 else city.placement_error(mode,target_tile,face)
 
 func _update_blueprint():
  var err=_preview_error()
- toast.text=mode+" · "+_format(_price(mode))+" coins · "+("SW" if face==3 else "SE")+"\n"+("Ready to build" if err=="" else err)
+ toast.text=mode+" · "+("Free relocation" if relocating_workplace>=0 else _format(_price(mode))+" coins")+" · "+("SW" if face==3 else "SE")+"\n"+(("Ready to relocate" if relocating_workplace>=0 else "Ready to build") if err=="" else err)
  _sync_placement_actions();queue_redraw()
 
 func _confirm_build():
  if not Model.SPECS.has(mode) or not blueprint_selected:return
+ if relocating_workplace>=0:
+  var i=relocating_workplace
+  var error=city.move_workplace(i,target_tile,face)
+  if error!="":_update_blueprint();return
+  _close_sheet();_say("Workplace relocated. Staff and timers preserved.")
+  return
  var error=city.build(mode,target_tile,face)
  if error!="":_update_blueprint();return
  var decor=Model.is_decoration_kind(mode)
@@ -748,6 +769,10 @@ func _vacancy_label_rect(i:int)->Rect2:
  return Rect2(c+Vector2(-w/2-6,-17),Vector2(w+12,23))
 
 func _cancel_active_action():
+ if relocating_workplace>=0:
+  var i=relocating_workplace
+  _close_sheet();_open_workplace(i)
+  return
  if mode=="Move tenant" and transfer_clone>=0:
   var home:int=city.clones[transfer_clone].home
   _close_sheet()
@@ -876,6 +901,7 @@ func _refresh_after_boarding():
 
 func _upgrade_selected_house():
  if sheet_kind!="residential":return
+ if city.buildings[selected].remaining>0:_open_construction_finish(selected);return
  var err=city.upgrade_residence(selected)
  _say("Residence upgraded." if err=="" else err)
 
@@ -909,6 +935,9 @@ func _refresh_residence():
  if b.remaining>0:info.text+="\nUnder construction: %ds"%ceili(b.remaining)
  house_upgrade_button.text="Upgrade to Lv.%d · %s coins"%[b.level+1,_format(city.upgrade_price(selected))] if b.level<8 else "Maximum level reached"
  house_upgrade_button.disabled=city.upgrade_error(selected)!=""
+ if b.remaining>0:
+  house_upgrade_button.text="Finish · %d shard(s)"%city.shard_skip_cost(b.remaining)
+  house_upgrade_button.disabled=false
  var refund=city.residence_refund(selected)
  house_remove_button.text="Demolish · no refund" if b.level==1 else "Sell · "+_format(refund)+" coins"
  var err=city.removal_error(selected)
@@ -956,7 +985,8 @@ func _open_workplace(i:int):
  sheet_content.add_child(HSeparator.new())
  var actions=HBoxContainer.new();actions.add_theme_constant_override("separation",6);sheet_content.add_child(actions)
  workplace_rotate=_button(actions,"Rotate",_rotate_workplace);workplace_rotate.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- workplace_sell=_button(actions,"Sell",_open_workplace_sale);workplace_sell.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ workplace_move=_button(actions,"Relocate",_begin_workplace_move);workplace_move.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ workplace_sell=_button(actions,"Sell",_open_workplace_sale);workplace_sell.size_flags_horizontal=Control.SIZE_EXPAND_FILL;workplace_sell.clip_text=true;workplace_sell.add_theme_font_size_override("font_size",14)
  _house_icon(actions,"Close workplace","<path d='M6 6l12 12M18 6L6 18'/>",_close_sheet)
  _resize_workplace(false)
  _refresh();queue_redraw()
@@ -990,6 +1020,16 @@ func _resign_selected(j:int):
  if err!="":_say(err);return
  _open_workplace(i);_say("Worker resigned.")
 
+func _begin_workplace_move():
+ if sheet_kind!="workplace" or not city.is_relocatable_workplace(selected):return
+ relocating_workplace=selected
+ var b=city.buildings[selected]
+ mode=b.kind;face=b.face;target_tile=NO_TILE;blueprint_selected=false
+ sheet.hide();sheet_kind=""
+ _set_build_mode(true,"Choose a road-connected destination")
+ toast.text="Relocate "+b.kind+" for free. Staff and work time stay intact."
+ _sync_placement_actions();queue_redraw()
+
 func _rotate_workplace():
  if sheet_kind!="workplace":return
  var err=city.rotate_workplace(selected)
@@ -1017,6 +1057,7 @@ func _work_time(seconds:float)->String:
 
 func _restart_selected_work():
  if sheet_kind!="workplace":return
+ if selected>=0 and selected<city.buildings.size() and city.buildings[selected].remaining>0:_open_construction_finish(selected);return
  if selected>=0 and selected<city.buildings.size() and city.buildings[selected].kind==Model.ENERGY_BUILDING:
   var targets=city.energize_targets()
   var before=SaveStore.capture(city)
@@ -1076,11 +1117,15 @@ func _refresh_workplace():
    workplace_timer.tooltip_text="Refills staffed workplaces to full work time. Does not repair issues."
   else:workplace_timer.text="Name customization unlocked"
  workplace_timer.disabled=not can_restart
+ if b.remaining>0:
+  workplace_timer.text="Construction: %ds · Finish: %d shard(s)"%[ceili(b.remaining),city.shard_skip_cost(b.remaining)]
+  workplace_timer.disabled=false
  _refresh_repair()
  workplace_rotate.disabled=b.remaining>0
  workplace_sell.disabled=city.workplace_sale_error(selected)!=""
  workplace_sell.text="Sell · "+_format(city.workplace_refund(selected))
- workplace_sell.tooltip_text=city.workplace_sale_error(selected)
+ workplace_sell.accessibility_name="Sell for "+_format(city.workplace_refund(selected))+" coins"
+ workplace_sell.tooltip_text=city.workplace_sale_error(selected) if workplace_sell.disabled else "Refund: "+_format(city.workplace_refund(selected))+" coins"
 
 func _open_decoration(i:int):
  if not city.is_decoration(i):return
@@ -1125,6 +1170,7 @@ func _open_expansion():
  selected=-1;target_tile=NO_TILE;mode="Inspect";move_source=NO_TILE
  _clear_sheet("expansion","Expand capacity")
  info=_label(sheet_content,"",18);expansion_button=_button(sheet_content,"Purchase +10 deployable tiles",func():_say(city.expand()))
+ shard_expansion_button=_button(sheet_content,"",_confirm_shard_expansion)
  _label(sheet_content,"Roads and terrain do not consume capacity.",14,Color("9bc4b1"))
  _refresh()
 
@@ -1132,10 +1178,130 @@ func _open_quick(kind:String):
  selected=-1;target_tile=NO_TILE;move_source=NO_TILE;mode="Inspect"
  if kind=="Gallery":_open_gallery();return
  if kind=="Daily rewards":reward_view="Daily";_open_rewards();return
+ if kind=="Shop":_open_shop();return
  _clear_sheet("quick",kind)
- if kind=="Shop":
-  _label(sheet_content,"Gene Shard purchasing and card packs are not implemented yet.",17).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
+
+func _premium_result(error:String,message:String)->Dictionary:
+ return {"error":error,"message":message}
+
+func _open_premium_confirm(title:String,description:String,cost:int,coin_cost:int,action:Callable,back:Callable):
+ _clear_sheet("premium_confirm",title)
+ sheet.position=Vector2(70,320);sheet.size=Vector2(400,350);sheet.set_deferred("size",Vector2(400,350))
+ sheet_scroll.custom_minimum_size=Vector2(366,282);sheet_content.custom_minimum_size.x=354
+ var detail=_label(sheet_content,description,16);detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ _label(sheet_content,"%d Gene Shard(s) · Balance %d"%[cost,city.gene_shards],16,Color("83e1eb"))
+ premium_serial+=1;var token=premium_serial;premium_token=token
+ premium_feedback=_label(sheet_content,"",14,Color("f2d18a"));premium_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ var err=city.premium_error(cost,coin_cost)
+ premium_feedback.text=err
+ premium_confirm_button=_button(sheet_content,"Confirm",func():
+  if sheet_kind!="premium_confirm" or premium_token!=token:return
+  premium_token=0;premium_confirm_button.disabled=true
+  var before=SaveStore.capture(city)
+  var result:Dictionary=action.call()
+  if result.error!="":premium_feedback.text=result.error;return
+  if not _save_now():
+   # Restore the exact trusted pre-action snapshot; no partial grant or fee.
+   for field in SaveStore.FIELDS:
+    if field=="buildings":city.buildings.assign(before[field])
+    elif field=="clones":city.clones.assign(before[field])
+    elif field=="pending_splices":city.pending_splices.assign(before[field])
+    else:city.set(field,before[field])
+   premium_feedback.text="Purchase not completed. Save failed; go back and retry."
+   _refresh();queue_redraw();return
+  if result.has("cards"):_show_pack_results(result.cards,back)
+  else:back.call();toast.text=result.message;_refresh();queue_redraw()
+ )
+ premium_confirm_button.disabled=err!=""
+ premium_back_button=_button(sheet_content,"Cancel",func():
+  if sheet_kind!="premium_confirm":return
+  premium_token=0;back.call())
+ # Container minimums from the previous menu settle on the next frame.
+ get_tree().process_frame.connect(func():
+  if sheet_kind=="premium_confirm" and premium_token==token:sheet.size=Vector2(400,350)
+ ,CONNECT_ONE_SHOT)
+
+
+func _open_construction_finish(i:int):
+ if i<0 or i>=city.buildings.size() or city.buildings[i].remaining<=0:return
+ var b=city.buildings[i];var p:Vector2i=b.pos
+ var cost=city.shard_skip_cost(b.remaining)
+ _open_premium_confirm("Finish construction","%s · %s remaining. Spend up to %d shard(s) to complete only this building."%[b.kind,_lab_time(b.remaining),cost],cost,0,
+  func():return _premium_result(city.finish_construction(city.building_at(p),cost),"Construction complete."),
+  func():_open_workplace(city.building_at(p)))
+
+func _select_lab_capsule(slot:int):
+ if sheet_kind!="lab":return
+ if slot<city.ready_count:_open_lab_splice(slot);return
+ var index=slot-city.ready_count
+ if index<0 or index>=city.pending_splices.size():return
+ var task=city.pending_splices[index];var lab=selected
+ var cost=city.shard_skip_cost(task.remaining)
+ _open_premium_confirm("Finish splicing","%s remaining. Spend up to %d shard(s) to finish this splice. Undiscovered results remain secret until completion."%[_lab_time(task.remaining),cost],cost,0,
+  func():
+   for i in range(city.pending_splices.size()):
+    if is_same(city.pending_splices[i],task):return _premium_result(city.finish_splice(i,cost),"Splicing complete.")
+   return _premium_result("Splice already completed.",""),
+  func():_open_lab(lab))
+
+func _confirm_shard_expansion():
+ if sheet_kind!="expansion" or not city.expansion_available():return
+ var quote=city.shard_expansion_price()
+ _open_premium_confirm("Discounted expansion","Buy 10 deployable tiles for %s coins instead of %s. 40%% discount after happiness."%[_format(quote),_format(city.expansion_price())],Model.SHARD_EXPANSION_COST,quote,
+  func():return _premium_result(city.expand_with_shards(quote),"Capacity +10"),
+  _open_expansion)
+
+func _open_shop():
+ _clear_sheet("shop","Shop")
+ shop_balance=_label(sheet_content,"",17,Color("83e1eb"))
+ shop_conversion_buttons.clear()
+ _label(sheet_content,"Convert Gene Shards to coins",16)
+ for amount in [1,5,10]:
+  shop_conversion_buttons[amount]=_button(sheet_content,"",func():_confirm_conversion(amount))
+ _button(sheet_content,"Premium creature pack",func():_open_packs("Shop"))
+ _label(sheet_content,"Real-money purchases are disabled in this prototype.",13,Color("9bc4b1")).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ _refresh_shop()
+
+func _refresh_shop():
+ shop_balance.text="Gene Shards: %d"%city.gene_shards
+ var rate=city.shard_conversion_rate()
+ for amount in shop_conversion_buttons:
+  shop_conversion_buttons[amount].text="%d shard(s) → %s coins"%[amount,_format(rate*amount)]
+  shop_conversion_buttons[amount].disabled=city.gene_shards<amount
+
+func _confirm_conversion(amount:int):
+ if sheet_kind!="shop":return
+ var quote=city.shard_conversion_rate()*amount
+ _open_premium_confirm("Convert Gene Shards","Receive at least %s coins. Conversion is one way and uses current Max CPS."%_format(quote),amount,0,
+  func():return _premium_result(city.convert_shards(amount,quote),"Gene Shards converted into coins."),
+  _open_shop)
+
+func _open_packs(source:String="Shop"):
+ _clear_sheet("packs","Premium creature pack")
+ sheet.position=Vector2(8,340);sheet.size=Vector2(524,520);sheet.set_deferred("size",Vector2(524,520))
+ sheet_scroll.custom_minimum_size=Vector2(490,450)
+ var odds=_label(sheet_content,"5 random cards · 10 Gene Shards\nFour draws: Common 45%, Uncommon 35%, Rare 17%, Legendary 3%.\nGuaranteed fifth: Rare 90%, Legendary 10%.\nCards are equally likely within each rarity. Duplicates allowed.",16)
+ odds.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ pack_button=_button(sheet_content,"Open pack · 10 Gene Shards",func():_confirm_pack(source))
+ pack_button.disabled=city.gene_shards<Model.SHARD_PACK_COST
+ _button(sheet_content,"Back",func():
+  if source=="Gallery":gallery_view="Creatures";_gallery_layout()
+  else:_open_shop())
+
+func _confirm_pack(source:String):
+ if sheet_kind!="packs":return
+ _open_premium_confirm("Open premium pack","Five random creature cards; duplicates possible. Four draws: C 45%, U 35%, R 17%, L 3%. Fifth: R 90%, L 10%.",Model.SHARD_PACK_COST,0,
+  func():return city.open_premium_pack(),
+  func():_open_packs(source))
+
+func _show_pack_results(cards:Array,back:Callable):
+ _clear_sheet("pack_results","Pack opened")
+ for id in cards:
+  var card=city.creature_catalog[id]
+  _label(sheet_content,"%s · %s"%[card.name,card.rarity],16,_gallery_rarity_color(card.rarity))
+ _button(sheet_content,"Back to packs",back)
+ _refresh();queue_redraw()
 
 func _reward_today()->int:
  var day=Model.reward_day(Time.get_unix_time_from_system())
@@ -1287,7 +1453,7 @@ func _gallery_layout():
    gallery_sort=_gallery_filter(row,["ID","Rarity","Quantity"])
    var entries=HBoxContainer.new();sheet_content.add_child(entries)
    gallery_survey_button=_button(entries,"Wildlife surveys",_open_surveys)
-   var packs=_button(entries,"Mystery packs",func():_gallery_unavailable("Pack prices, odds and premium currency are not finalized."))
+   var packs=_button(entries,"Mystery packs",func():_open_packs("Gallery"))
    gallery_survey_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;packs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  gallery_body=VBoxContainer.new();gallery_body.add_theme_constant_override("separation",6);sheet_content.add_child(gallery_body)
  _gallery_render()
@@ -1527,7 +1693,7 @@ func _open_lab(i:int):
  sheet_scroll.custom_minimum_size=Vector2(366,110)
  var slots=HBoxContainer.new();slots.add_theme_constant_override("separation",7);sheet_content.add_child(slots)
  for n in range(3):
-  var capsule=_button(slots,"",func():_open_lab_splice(n))
+  var capsule=_button(slots,"",func():_select_lab_capsule(n))
   capsule.custom_minimum_size=Vector2(0,104);capsule.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   capsule.icon=tenant_icon;capsule.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
   capsule.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP;capsule.add_theme_constant_override("icon_max_width",36)
@@ -1591,20 +1757,13 @@ func _lab_picker_category(index:int,category:String):
 func _lab_picker_choose(index:int,job:String):
  if sheet_kind!="lab_splice" or not city.known.has(job) or city.profession_category(job)!=lab_pickers[index].category:return
  lab_pickers[index].selected=job
- _render_lab_picker(index);_refresh_lab()
+ _refresh_lab()
 
 func _render_lab_picker(index:int):
  var picker=lab_pickers[index]
  for child in picker.rows.get_children():picker.rows.remove_child(child);child.queue_free()
  picker.buttons.clear();picker.scroll.scroll_vertical=0
  picker.back.visible=picker.category!=""
- if picker.selected!="":
-  var chosen=_button(picker.rows,picker.selected,func():_lab_picker_back(index))
-  chosen.custom_minimum_size.y=60;chosen.clip_text=true;chosen.tooltip_text=picker.selected
-  chosen.add_theme_font_size_override("font_size",14)
-  picker.buttons[picker.selected]=chosen
-  _label(picker.rows,"Tap to change",12,Color("b0cec0"))
-  return
  var entries:Array=city.splice_categories() if picker.category=="" else city.splice_category_jobs(picker.category)
  if entries.is_empty():
   var message=_label(picker.rows,"No discovered professions",13,Color("919e96"));message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1625,12 +1784,20 @@ func _update_lab_hints():
    var available=city.splice_category_available(item) if picker.category=="" else city.splice_available(item)
    var button:Button=picker.buttons[item]
    button.modulate=Color("bde5a2") if available else Color("788681")
-   button.accessibility_name=item+(" — at least one formula available" if available else " — no available formula")
+   var chosen=picker.category!="" and picker.selected==item
+   button.accessibility_name=item+(" — selected" if chosen else "")+(" — at least one formula available" if available else " — no available formula")
+   if button.get_meta("gene_selected",false)!=chosen:
+    button.set_meta("gene_selected",chosen)
+    for state in ["normal","hover","pressed"]:
+     var fill=Color("28433b") if state=="normal" else Color("35554a") if state=="hover" else Color("456d58")
+     var border=Color("ffe19c") if chosen else Color("496858") if state=="normal" else Color("88aa86") if state=="hover" else Color("c4dcb0")
+     var style=_style(fill,border)
+     style.set_border_width_all(2 if chosen else 1)
+     button.add_theme_stylebox_override(state,style)
    if available:bright.append(item)
    else:dark.append(item)
   # Keep the same button nodes and reorder only when necessary, so routine
   # countdown refreshes never reset scrolling or interrupt selection.
-  if picker.selected!="":continue
   bright.sort();dark.sort()
   var ordered=bright+dark
   var changed=false
@@ -1656,7 +1823,8 @@ func _refresh_lab():
    var growing=i==city.lab_occupied()
    var capsule=lab_capsules[i]
    capsule.text="Ready" if ready else ("Splicing\n"+_lab_time(city.pending_splices[i-city.ready_count].remaining) if splicing else ("Growing\n"+_lab_time(city.remaining) if growing else "Empty"))
-   capsule.disabled=not ready
+   capsule.disabled=not ready and not splicing
+   capsule.tooltip_text="Finish for %d Gene Shard(s)"%city.shard_skip_cost(city.pending_splices[i-city.ready_count].remaining) if splicing else ""
    capsule.modulate=Color("bde5a2") if ready else Color("f2d18a") if splicing else Color("83e1eb") if growing else Color("919e96")
    capsule.accessibility_name="Clone slot %d: %s"%[i+1,capsule.text]
   return
@@ -1822,6 +1990,8 @@ func _refresh():
  if sheet_kind=="workplace":_refresh_workplace();return
  if sheet_kind=="surveys":_refresh_surveys();return
  if sheet_kind=="rewards":_refresh_rewards();return
+ if sheet_kind=="shop":_refresh_shop();return
+ if sheet_kind=="packs":pack_button.disabled=city.gene_shards<Model.SHARD_PACK_COST;return
  if sheet_kind in ["lab","lab_splice"]:_refresh_lab();return
  if not is_instance_valid(info):return
  if sheet_kind=="expansion":
@@ -1829,6 +1999,8 @@ func _refresh():
   info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   expansion_button.disabled=not city.expansion_available() or city.coins<city.expansion_price()
   expansion_button.text="Purchase +10 deployable tiles" if city.expansion_available() else "Capacity limit reached"
+  shard_expansion_button.text="%s coins + 10 shards (40%% off)"%_format(city.shard_expansion_price())
+  shard_expansion_button.disabled=not city.expansion_available() or city.gene_shards<Model.SHARD_EXPANSION_COST or city.coins<city.shard_expansion_price()
  elif sheet_kind=="decoration" and city.is_decoration(selected):
   var spec=Model.SPECS[city.buildings[selected].kind]
   info.text="+%d happiness · %d tile(s)\nCity discount: %.2f%%"%[spec.happiness,spec.size.x*spec.size.y,city.happiness_discount()*100]

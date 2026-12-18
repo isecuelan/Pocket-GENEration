@@ -8,6 +8,15 @@ const MAX_SAVED_STRUCTURES=4096
 const SHUTTLE_CAPACITY=6
 const ENERGY_BUILDING="Energy Control Center"
 const ENERGY_COOLDOWN=3600.0
+const SHARD_SKIP_SECONDS=1800.0
+const SHARD_EXPANSION_COST=10
+const SHARD_PACK_COST=10
+const SHARD_PACK_SIZE=5
+const SHARD_CONVERSION_SECONDS=300
+const SHARD_CONVERSION_MINIMUM=2000
+const PREMIUM_ODDS=[45,35,17,3] # four ordinary draws
+const PREMIUM_GUARANTEE_ODDS=[0,0,90,10] # fifth draw
+const PACK_RARITIES=["Common","Uncommon","Rare","Legendary"]
 const NAME_UNLOCK_BUILDING="Civil Registry"
 const DUPLICATE_UNLOCK_BUILDING="Engineering Center"
 # Approved duration range; individual timings are owner-delegated trial balancing values.
@@ -46,6 +55,8 @@ var creature_discovered:Dictionary={}
 var creature_inventory:Dictionary={}
 var card_claims:Dictionary={}
 var gene_shards:int=0
+var premium_pack_count:int=0
+var pack_rng=RandomNumberGenerator.new()
 var daily_claim_count:int=0
 var daily_last_day:int=-1
 var achievement_claims:Dictionary={}
@@ -67,7 +78,7 @@ var roads_unlocked:bool = false
 var expansion_count:int = 0
 
 func _init():
- name_rng.randomize();maintenance_rng.randomize()
+ name_rng.randomize();maintenance_rng.randomize();pack_rng.randomize()
  profession_categories=JSON.parse_string(FileAccess.get_file_as_string("res://data/profession_categories.json"))
  var rows = JSON.parse_string(FileAccess.get_file_as_string("res://data/recipes.json"))
  for r in rows:
@@ -494,6 +505,31 @@ func unassign_one(i:int)->String:
    return "Unassigned "+clones[j].job+"."
  return "No assigned staff."
 
+# Relocation edits only the footprint of the existing building. Its index,
+# staff assignments, construction/work clocks and maintenance remain intact.
+func is_relocatable_workplace(i:int)->bool:
+ if i<0 or i>=buildings.size():return false
+ var spec=SPECS[buildings[i].kind]
+ return not spec.slots.is_empty() or spec.get("utility",false)
+
+func workplace_move_error(i:int,p:Vector2i,face:int)->String:
+ if not is_relocatable_workplace(i):return "Select a workplace."
+ if face not in [2,3]:return "Choose SW or SE orientation."
+ var b=buildings[i]
+ for q in footprint_cells(b.kind,p,face):
+  var occupant=building_at(q)
+  if not inside(q) or roads.has(q) or (occupant>=0 and occupant!=i):return "Footprint is blocked or outside map."
+ if not has_road_access({"kind":b.kind,"pos":p,"size":footprint(b.kind,face),"face":face},roads):return "Building must share a side with a road."
+ return ""
+
+func move_workplace(i:int,p:Vector2i,face:int)->String:
+ var err=workplace_move_error(i,p,face)
+ if err!="":return err
+ var b=buildings[i]
+ b.pos=p;b.face=face;b.size=footprint(b.kind,face)
+ for q in building_cells(b):terrain.erase(q)
+ return ""
+
 func rotate_workplace(i:int)->String:
  if i<0 or i>=buildings.size() or (SPECS[buildings[i].kind].slots.is_empty() and not SPECS[buildings[i].kind].get("utility",false)):return "Select a workplace."
  var b=buildings[i]
@@ -755,9 +791,13 @@ func _advance_construction(step:float):
  for b in buildings:
   if b.remaining>0:
    b.remaining=maxf(0.0,b.remaining-step)
-   if b.remaining==0 and b.kind=="Construction Office":roads_unlocked=true
-   if b.remaining==0 and b.kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
-   if b.remaining==0 and b.kind==DUPLICATE_UNLOCK_BUILDING:duplicate_unlocked=true
+   if b.remaining==0:_complete_construction(b)
+
+func _complete_construction(b:Dictionary):
+ b.remaining=0.0
+ if b.kind=="Construction Office":roads_unlocked=true
+ if b.kind==NAME_UNLOCK_BUILDING:name_edit_unlocked=true
+ if b.kind==DUPLICATE_UNLOCK_BUILDING:duplicate_unlocked=true
 
 func _advance_blanks(step:float):
  while lab_occupied()<3 and step>=remaining:
@@ -1013,11 +1053,15 @@ func _advance_splices(step:float):
   var task=pending_splices[i]
   task.remaining=maxf(0.0,task.remaining-step)
   if task.remaining>0:continue
-  known[task.job]=true
-  clones.append({"job":task.job,"building":-1,"home":task.home,"name":random_tenant_name()})
-  pending_splices.remove_at(i)
+  _complete_splice(i)
  # A completed splice frees its capsule; restart blank growth if all slots were occupied.
  if lab_occupied()<3 and remaining<=0:remaining=clone_seconds()
+
+func _complete_splice(i:int):
+ var task=pending_splices[i]
+ known[task.job]=true
+ clones.append({"job":task.job,"building":-1,"home":task.home,"name":random_tenant_name()})
+ pending_splices.remove_at(i)
 
 func advance(delta:float)->void:
  # Tiny fixed slices preserve construction-completion income boundaries.
@@ -1048,3 +1092,94 @@ func expand()->String:
  capacity+=10
  expansion_count+=1
  return "Capacity +10"
+
+
+## Trial premium economy: only existing earned shards, no real-money purchases.
+static func shard_skip_cost(seconds:float)->int:
+ return ceili(maxf(0.0,seconds)/SHARD_SKIP_SECONDS)
+
+func premium_error(shards:int,coin_cost:int=0)->String:
+ if shards<=0 or coin_cost<0:return "Invalid purchase."
+ if gene_shards<shards:return "Not enough Gene Shards."
+ if coins<coin_cost:return "Not enough coins."
+ return ""
+
+func finish_construction(i:int,max_cost:int)->String:
+ if i<0 or i>=buildings.size() or buildings[i].remaining<=0:return "Construction already complete or unavailable."
+ var b=buildings[i]
+ var cost=shard_skip_cost(b.remaining)
+ if cost>max_cost:return "Quote changed. Review the new price."
+ var err=premium_error(cost)
+ if err!="":return err
+ gene_shards-=cost
+ _complete_construction(b)
+ return ""
+
+func finish_splice(i:int,max_cost:int)->String:
+ if i<0 or i>=pending_splices.size():return "Splice already complete or unavailable."
+ var cost=shard_skip_cost(pending_splices[i].remaining)
+ if cost<=0:return "Splice already complete."
+ if cost>max_cost:return "Quote changed. Review the new price."
+ var err=premium_error(cost)
+ if err!="":return err
+ gene_shards-=cost
+ _complete_splice(i)
+ if lab_occupied()<3 and remaining<=0:remaining=clone_seconds()
+ return ""
+
+func shard_expansion_price()->int:
+ # Multiply AFTER the happiness discount, not add percentage points.
+ return roundi(expansion_price()*0.6)
+
+func expand_with_shards(max_coin_cost:int)->String:
+ if not expansion_available():return "Prototype capacity limit reached."
+ var price=shard_expansion_price()
+ if price>max_coin_cost:return "Quote changed. Review the new price."
+ var err=premium_error(SHARD_EXPANSION_COST,price)
+ if err!="":return err
+ gene_shards-=SHARD_EXPANSION_COST
+ coins-=price
+ capacity+=10
+ expansion_count+=1
+ return ""
+
+func shard_conversion_rate()->int:
+ return maxi(SHARD_CONVERSION_MINIMUM,roundi(max_cps()*SHARD_CONVERSION_SECONDS))
+
+func convert_shards(amount:int,quoted_coins:int)->String:
+ if amount not in [1,5,10]:return "Choose a conversion amount."
+ var err=premium_error(amount)
+ if err!="":return err
+ var award=shard_conversion_rate()*amount
+ if award<quoted_coins:return "Quote changed. Review the new rate."
+ if coins+award>1.0e15:return "Coin balance limit reached."
+ gene_shards-=amount
+ coins+=award
+ return ""
+
+func _draw_premium_card(weights:Array)->String:
+ var roll=pack_rng.randi_range(1,100)
+ var rarity=""
+ for n in range(weights.size()):
+  roll-=weights[n]
+  if roll<=0:rarity=PACK_RARITIES[n];break
+ var pool:Array=[]
+ for id in creature_catalog:
+  if creature_catalog[id].rarity==rarity:pool.append(id)
+ if pool.is_empty():return ""
+ pool.sort()
+ return pool[pack_rng.randi_range(0,pool.size()-1)]
+
+func open_premium_pack()->Dictionary:
+ var err=premium_error(SHARD_PACK_COST)
+ if err!="":return {"error":err,"cards":[]}
+ var serial=premium_pack_count+1
+ var cards:Array=[]
+ for n in range(SHARD_PACK_SIZE):
+  var id=_draw_premium_card(PREMIUM_GUARANTEE_ODDS if n==SHARD_PACK_SIZE-1 else PREMIUM_ODDS)
+  if id=="" or card_claims.has("premium-%d-%d"%[serial,n]):return {"error":"Pack unavailable.","cards":[]}
+  cards.append(id)
+ gene_shards-=SHARD_PACK_COST
+ premium_pack_count=serial
+ for n in range(cards.size()):grant_card(cards[n],"premium-%d-%d"%[serial,n])
+ return {"error":"","cards":cards}

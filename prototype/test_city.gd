@@ -622,5 +622,46 @@ func _initialize():
  energy.advance_offline(3600)
  check(energy.energize_cooldown==0 and energy.work_remaining(0)==0,"offline hour clears cooldown without automatically energizing")
  check(energy.energize_all()=="" and energy.work_remaining(0)==300,"service available for manual use after cooldown")
+ var premium=Model.new();premium.gene_shards=25
+ check(Model.shard_skip_cost(0)==0 and Model.shard_skip_cost(0.1)==1 and Model.shard_skip_cost(1800)==1 and Model.shard_skip_cost(1800.1)==2,"timer skip rounds up precisely per 30 minutes")
+ premium.build("Basic Residence",Vector2i(0,2),3)
+ premium.build("Basic Residence",Vector2i(7,2),3)
+ var premium_wallet=premium.coins
+ check(premium.finish_construction(3,0)!="" and premium.gene_shards==25 and premium.buildings[3].remaining>0,"outdated zero shard quote cannot complete")
+ check(premium.finish_construction(3,1)=="" and premium.gene_shards==24 and premium.housing()==4 and premium.buildings[4].remaining==30 and premium.coins==premium_wallet,"construction skip completes only target")
+ check(premium.finish_construction(3,1)!="" and premium.gene_shards==24,"completed construction cannot be charged")
+ premium.advance(90);premium.splice("Mayor","Mayor");premium.splice("Mayor","Secretary")
+ check(premium.finish_splice(0,1)=="" and premium.known.has("Builder") and not premium.known.has("Merchant") and premium.pending_splices.size()==1 and premium.gene_shards==23 and premium.ready_count==1,"skip completes only selected splice and unlocks result")
+ check(premium.finish_splice(1,1)!="" and premium.gene_shards==23,"invalid splice index cannot charge")
+ premium.build("Construction Office",Vector2i(2,0),2)
+ check(premium.finish_construction(5,1)=="" and premium.roads_unlocked and premium.gene_shards==22,"instant construction applies permanent unlock rules")
+ premium.build("Flower Bed",Vector2i(0,0),3)
+ var quote=premium.shard_expansion_price()
+ var wallet=premium.coins;var old_capacity=premium.capacity
+ check(quote==roundi(premium.expansion_price()*0.6) and premium.expand_with_shards(quote)=="" and premium.gene_shards==12 and premium.coins==wallet-quote and premium.capacity==old_capacity+10,"Shard expansion applies forty percent after happiness and charges both currencies")
+ var rate=premium.shard_conversion_rate();wallet=premium.coins
+ premium.buildings[0].work_left=0
+ check(rate==2400 and premium.shard_conversion_rate()==rate and premium.convert_shards(1,rate)=="" and premium.gene_shards==11 and premium.coins==wallet+rate,"one-way conversion uses max CPS even with expired work")
+ check(premium.convert_shards(3,rate)!="" and premium.gene_shards==11,"invalid conversion quantity cannot spend")
+ premium.pack_rng.seed=3
+ var pack=premium.open_premium_pack()
+ check(pack.error=="" and pack.cards.size()==5 and premium.collection_total()==5 and premium.gene_shards==1 and premium.premium_pack_count==1,"premium pack charges ten shards and grants five copies")
+ check(premium.creature_catalog[pack.cards[4]].rarity in ["Rare","Legendary"],"fifth card guarantees rare or better")
+ check(premium.open_premium_pack().error!="" and premium.collection_total()==5 and premium.gene_shards==1,"insufficient pack currency cannot grant")
+ premium.gene_shards=1000;var guaranteed=true
+ for pack_trial in range(100):
+  var roll=premium.open_premium_pack()
+  guaranteed=guaranteed and roll.error=="" and premium.creature_catalog[roll.cards[4]].rarity in ["Rare","Legendary"]
+ check(guaranteed and premium.premium_pack_count==101 and premium.collection_total()==505 and premium.gene_shards==0,"100 seeded packs always guarantee rarity and exact duplicate totals")
+ var relocation=Model.new()
+ relocation.buildings[0].work_left=204.0
+ var relocation_original=relocation.buildings[0].duplicate(true);var original_clones=relocation.clones.duplicate(true)
+ check(relocation.move_workplace(0,Vector2i(3,3),3)!="" and relocation.buildings[0]==relocation_original,"relocation rejects road collision without mutating")
+ check(relocation.move_workplace(0,Vector2i(8,8),3)!="" and relocation.buildings[0]==relocation_original,"relocation requires road access")
+ check(relocation.move_workplace(0,Vector2i(4,4),3)=="" and relocation.buildings[0].pos==Vector2i(4,4) and relocation.clones==original_clones,"relocation preserves workplace identity and workers")
+ check(relocation.buildings[0].work_left==204.0 and relocation.coins==50000 and relocation.tile_used()==9 and relocation.workplace_income(0)==8,"relocation preserves exact shift, balance, capacity and CPS")
+ relocation.advance(1.0)
+ check(is_equal_approx(relocation.buildings[0].work_left,203.0),"relocated workplace keeps counting down normally")
+ check(relocation.move_workplace(1,Vector2i(0,2),3)!="","residence cannot use workplace relocation")
  print("RESULT ",passed," passed, ",failed," failed")
  quit(1 if failed else 0)
