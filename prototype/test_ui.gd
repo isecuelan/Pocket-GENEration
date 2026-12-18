@@ -299,11 +299,18 @@ func run():
  ui.vacancy_back.pressed.emit();ui.detail_back_button.pressed.emit()
  ui._open_workplace(0)
  ui.city.buildings[0].work_left=0;ui._refresh_workplace()
- check(ui.workplace_rate.text=="0/s" and not ui.workplace_timer.disabled and ui.workplace_timer.text.contains("restart"),"expired work timer visibly stops income")
- ui.workplace_timer.pressed.emit()
- check(ui.city.work_remaining(0)==300 and ui.workplace_rate.text=="8/s","workplace session button restarts income")
- ui.city.buildings[0].work_left=0;ui._close_sheet();ui._map_click(ui.center(Vector2i(4,1)))
- check(ui.city.work_remaining(0)==300 and ui.sheet_kind=="workplace","tap expired map building restarts work")
+ check(ui.workplace_rate.text=="0/s" and ui.workplace_timer.text=="00:00:00" and ui.workplace_timer is Label and not ui.workplace_action_button.visible,"expired work timer is plain text, not a button")
+ await process_frame
+ check(ui.workplace_timer.get_global_rect().position.y>=ui.workplace_title.get_global_rect().end.y and absf(ui.workplace_timer.get_global_rect().get_center().x-ui.workplace_title.get_global_rect().get_center().x)<1,"work timer centered directly below title")
+ ui._close_sheet();ui._map_click(ui.center(Vector2i(4,1)))
+ check(ui.city.work_remaining(0)==0 and ui.sheet_kind=="workplace","tapping expired building opens details without energizing")
+ ui._close_sheet()
+ var recharge=ui._recharge_badge_rect(0)
+ check(recharge.size==Vector2(22,22) and not ui._recharge_badge_rect(1).has_area() and not ui._recharge_badge_rect(4).has_area(),"small recharge badge only on eligible expired staffed workplace")
+ ui._map_click(recharge.get_center())
+ check(ui.city.work_remaining(0)==300 and ui.city.workplace_income(0)==8 and not ui.sheet.visible and not ui._recharge_badge_rect(0).has_area(),"map badge restarts income without opening popup and disappears")
+ ui._open_workplace(0)
+ check(ui.workplace_timer.text=="00:05:00","active countdown remains under title")
  ui._open_workplace(4)
  check(not ui.workplace_sell.disabled and ui.workplace_sell.text.contains("2,500"),"vacant workplace sale cost shown")
  ui.workplace_sell.pressed.emit()
@@ -620,9 +627,9 @@ func run():
  ui.city.add_road(Vector2i(8,3));ui.face=3
  ui.build_cards["Civil Registry"].pressed.emit();ui._map_click(ui.center(Vector2i(8,2)));ui.confirmation.pressed.emit()
  ui._map_click(ui.center(Vector2i(8,2)))
- check(ui.workplace_slots.size()==0 and ui.workplace_timer.text.contains("Construction") and not ui.city.rename_unlocked(),"Registry civic service has no employee requirements")
+ check(ui.workplace_slots.size()==0 and ui.workplace_timer.text.contains("Construction") and ui.workplace_action_button.visible and not ui.city.rename_unlocked(),"Registry civic service has no employee requirements")
  ui.city.advance_offline(300);ui._refresh()
- check(ui.workplace_timer.text=="Name customization unlocked" and ui.workplace_rate.text=="0/s","Registry completion status and zero income")
+ check(ui.workplace_timer.tooltip_text=="Name customization unlocked" and not ui.workplace_action_button.visible and ui.workplace_rate.text=="0/s","Registry completion status and zero income")
  ui._open_residence(1);ui.tenant_cards[0].pressed.emit()
  check(not ui.detail_edit_button.disabled,"completed Registry genuinely enables resident name editing")
  ui._close_sheet();ui.city.known["Architect"]=true;ui.city.add_road(Vector2i(5,10))
@@ -654,21 +661,25 @@ func run():
  ui._map_click(ui._maintenance_badge_rect(0).get_center());await process_frame
  check(ui.sheet_kind=="workplace" and ui.selected==0 and ui.workplace_repair_button.visible and ui.workplace_repair_button.text.contains("Repair · 60 coins") and ui.workplace_rate.text=="2/s" and ui.workplace_repair_button.text.contains("25% income"),"tap issue badge opens affected workplace and exact repair fee")
  check(ui.workplace_repair_button.icon==ui.maintenance_icons["plumbing"] and ui.sheet.size.x==400 and ui.sheet.position.y+ui.sheet.size.y<960,"correct issue icon and adaptive compact popup")
- check(ui.workplace_move.disabled and ui.workplace_rotate.disabled and ui.workplace_sell.disabled and ui.workplace_timer.disabled and ui.workplace_slots.all(func(slot):return slot.card.disabled and slot.transfer.disabled and slot.resign.disabled),"unpaid issue disables all workplace management controls")
+ check(ui.workplace_move.disabled and ui.workplace_rotate.disabled and ui.workplace_sell.disabled and not ui.workplace_action_button.visible and ui.workplace_slots.all(func(slot):return slot.card.disabled and slot.transfer.disabled and slot.resign.disabled),"unpaid issue disables all workplace management controls")
  ui.workplace_move.pressed.emit()
  check(ui.sheet_kind=="workplace" and ui.relocating_workplace==-1,"stale relocation action cannot bypass repair")
  ui.city.coins=0;ui._refresh()
  check(ui.workplace_repair_button.disabled,"unaffordable repairs disabled")
  ui.city.buildings[0].work_left=0;ui._refresh()
- check(not ui.workplace_timer.disabled and ui.workplace_move.disabled and ui.workplace_timer.tooltip_text.contains("25% income"),"unpaid expired workplace can energize despite no repair coins")
- ui.workplace_timer.pressed.emit()
+ check(ui._recharge_badge_rect(0).has_area() and ui.workplace_move.disabled and ui.workplace_timer.tooltip_text.contains("25% income"),"unpaid expired workplace can energize despite no repair coins")
+ check(not ui._recharge_badge_rect(0).intersects(ui._maintenance_badge_rect(0)),"recharge and unpaid issue badges are separate")
+ ui._close_sheet();ui._map_click(ui._recharge_badge_rect(0).get_center())
+ check(not ui.sheet.visible,"unpaid damage can be energized without opening popup")
+ ui._open_workplace(0)
  check(ui.city.coins==0 and ui.city.work_remaining(0)==300 and ui.workplace_rate.text=="2/s" and ui.workplace_repair_button.visible,"manual energizing unpaid workplace is free and retains issue")
 
  ui.city.coins=1000;ui._refresh();ui.workplace_repair_button.pressed.emit()
  check(ui.city.coins==940 and ui.workplace_repair_button.disabled and ui.workplace_repair_button.text.contains("01:00") and ui._maintenance_badge_rect(0).size.x==78,"repair paid once; countdown on popup and widened map badge")
  ui.city.buildings[0].work_left=0;ui._refresh()
- check(not ui.workplace_timer.disabled and ui.workplace_timer.tooltip_text.contains("40% income"),"paid repair allows expired workplace energizing")
- ui.workplace_timer.pressed.emit()
+ check(ui._recharge_badge_rect(0).has_area() and ui.workplace_timer.tooltip_text.contains("40% income"),"paid repair allows expired workplace energizing")
+ check(not ui._recharge_badge_rect(0).intersects(ui._maintenance_badge_rect(0)),"recharge and repair countdown badges are separate")
+ ui._close_sheet();ui._map_click(ui._recharge_badge_rect(0).get_center());ui._open_workplace(0)
  check(ui.city.work_remaining(0)==300 and ui.city.maintenance_state(0).remaining==60 and ui.workplace_rate.text=="3.2/s","energizing does not reset repair countdown")
  ui.city.advance(30);ui._refresh()
  check(ui.workplace_repair_button.text.contains("00:30") and ui.workplace_rate.text=="3.2/s" and ui.workplace_repair_button.text.contains("40% income") and ui.workplace_move.disabled and ui.workplace_rotate.disabled,"live repair countdown at 40% rate and locks management")
@@ -710,9 +721,9 @@ func run():
  ui._close_sheet();ui.city=preload("res://city_model.gd").new()
  ui.city._add(ui.city.ENERGY_BUILDING,Vector2i(6,2),3,true)
  ui.city.buildings[0].work_left=0;ui._map_click(ui.center(Vector2i(6,2)));await process_frame
- check(ui.sheet_kind=="workplace" and ui.workplace_title.text=="Energy Control Center" and ui.workplace_timer.text.contains("Energize all") and not ui.workplace_timer.disabled,"energy control center opens one-tap citywide action")
- ui.workplace_timer.pressed.emit()
- check(ui.city.work_remaining(0)==300 and ui.workplace_timer.disabled and ui.workplace_timer.text.contains("01:00:00"),"one tap activates work and shows one-hour cooldown")
+ check(ui.sheet_kind=="workplace" and ui.workplace_title.text=="Energy Control Center" and ui.workplace_action_button.text.contains("Energize all") and not ui.workplace_action_button.disabled,"energy control center opens one-tap citywide action")
+ ui.workplace_action_button.pressed.emit()
+ check(ui.city.work_remaining(0)==300 and ui.workplace_action_button.disabled and ui.workplace_timer.text.contains("01:00:00"),"one tap activates work and shows one-hour cooldown")
  ui.speed=10.0;ui._process(1.0);ui.speed=1.0
  check(ui.city.energize_cooldown==3599 and ui.city.work_remaining(0)==290,"debug 10x speed does not accelerate cooldown")
  ui.city.advance_energize(44);ui._refresh_workplace()
@@ -801,11 +812,11 @@ func run():
  check(ui.lab_capsules[0].text.begins_with("Paused") and ui.phenomenon_timer.text.contains("Genetic Instability"),"genesis capsule and header indicate frozen production")
  ui.city.active_phenomenon.clear();ui.city._phenomenon_start("cyberattack")
  ui.city.buildings[0].work_left=0;ui._open_workplace(0)
- check(ui.workplace_timer.disabled and ui.workplace_timer.text.contains("Hacked") and ui.workplace_repair_button.icon==ui.maintenance_icons["hacked system"],"hacked workplace shows unique badge and disabled energize")
+ check(not ui._recharge_badge_rect(0).has_area() and ui.workplace_timer.text.contains("Hacked") and ui.workplace_repair_button.icon==ui.maintenance_icons["hacked system"],"hacked workplace shows unique badge and disabled energize")
  ui.city.advance_offline(10);ui._refresh()
  check(ui.phenomenon_indicator.visible and ui.phenomenon_timer.text.contains("hacked"),"persistent cyber indicator after announcement window")
  ui.city.start_repair(0);ui.city.advance_offline(60);ui._refresh()
- check(not ui.phenomenon_indicator.visible and not ui.workplace_timer.disabled,"completed cyber repair removes indicator and unlocks energize")
+ check(not ui.phenomenon_indicator.visible and ui._recharge_badge_rect(0).has_area(),"completed cyber repair removes indicator and unlocks energize")
  # Verify real settled modal rects, including switching between differently sized panels.
  ui._close_sheet();ui.city=load("res://city_model.gd").new()
  var popup_cases=[
@@ -920,6 +931,32 @@ func run():
  root.push_input(wheel)
  await process_frame;await process_frame
  check(ui.sheet_scroll.scroll_vertical>0 and not ui.sheet_scroll.get_v_scroll_bar().visible,"outer popup scrolls with wheel without asymmetric scrollbar gutter")
+
+ ui._close_sheet();ui.city=load("res://city_model.gd").new();ui.city.buildings[0].work_left=0
+ var recharge_point=ui._recharge_badge_rect(0).get_center()
+ ui._set_build_mode(true);ui._map_click(recharge_point)
+ check(ui.city.work_remaining(0)==0,"build mode cannot activate recharge badge")
+ ui._close_sheet()
+ var recharge_down=InputEventMouseButton.new();recharge_down.position=recharge_point;recharge_down.button_index=MOUSE_BUTTON_LEFT;recharge_down.pressed=true
+ var recharge_up=InputEventMouseButton.new();recharge_up.position=recharge_point;recharge_up.button_index=MOUSE_BUTTON_LEFT;recharge_up.pressed=false
+ root.push_input(recharge_down);root.push_input(recharge_up)
+ check(ui.city.work_remaining(0)==300 and not ui.sheet.visible,"actual map pointer input activates badge without popup")
+ # Two eligible workplaces can be individually recharged without reopening panels.
+ ui.city._add("Construction Office",Vector2i(2,0),2,true)
+ var second_workplace=ui.city.buildings.size()-1
+ ui.city.clones[1].building=second_workplace
+ ui.city.buildings[0].work_left=1
+ ui.city.buildings[second_workplace].work_left=0
+ ui.city.advance(1);ui._refresh()
+ check(ui._recharge_badge_rect(0).has_area() and ui._recharge_badge_rect(second_workplace).has_area(),"badges appear on both workplaces when sessions expire")
+ var initial_badge=ui._recharge_badge_rect(second_workplace).get_center()
+ ui.origin+=Vector2(13,21)
+ check(ui._recharge_badge_rect(second_workplace).get_center().is_equal_approx(initial_badge+Vector2(13,21)),"recharge target follows map pan")
+ ui._map_click(ui._recharge_badge_rect(second_workplace).get_center())
+ check(ui.city.work_remaining(second_workplace)>0 and ui.city.work_remaining(0)==0 and not ui.sheet.visible,"first recharge affects only tapped workplace")
+ ui._map_click(ui._recharge_badge_rect(0).get_center())
+ check(ui.city.work_remaining(0)>0 and not ui.sheet.visible,"second recharge can follow immediately without popup")
+ ui.origin-=Vector2(13,21)
 
  ui.set_process(true)
  print("UI RESULT ",count-failures," passed, ",failures," failed")

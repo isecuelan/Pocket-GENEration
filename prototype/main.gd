@@ -76,7 +76,8 @@ var sheet_target_size=Vector2(524,300)
 var sheet_settle_pending=false
 var phenomenon_panel:PanelContainer
 var workplace_slots:Array[Dictionary]=[]
-var workplace_timer:Button
+var workplace_timer:Label
+var workplace_action_button:Button
 var workplace_repair_button:Button
 var maintenance_icons:Dictionary={}
 var phenomenon_icons:Dictionary={}
@@ -344,7 +345,9 @@ func _ui():
  var star=Image.new();star.load_svg_from_string("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24'><path fill='white' d='M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'/></svg>")
  workplace_full_icon.texture=ImageTexture.create_from_image(star);workplace_left.add_child(workplace_full_icon)
  workplace_rate=_label(workplace_left,"",15,Color("f8db94"));workplace_rate.custom_minimum_size.x=64;workplace_rate.clip_text=true
- workplace_title=_label(workplace_header,"",19);workplace_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;workplace_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;workplace_title.clip_text=true
+ var workplace_center=VBoxContainer.new();workplace_center.size_flags_horizontal=Control.SIZE_EXPAND_FILL;workplace_center.alignment=BoxContainer.ALIGNMENT_CENTER;workplace_center.add_theme_constant_override("separation",0);workplace_header.add_child(workplace_center)
+ workplace_title=_label(workplace_center,"",19);workplace_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;workplace_title.clip_text=true
+ workplace_timer=_label(workplace_center,"",12,Color("b0cec0"));workplace_timer.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;workplace_timer.clip_text=true;workplace_timer.mouse_filter=Control.MOUSE_FILTER_IGNORE
  var workplace_right=HBoxContainer.new();workplace_right.custom_minimum_size.x=100;workplace_right.alignment=BoxContainer.ALIGNMENT_END;workplace_header.add_child(workplace_right)
  workplace_close=_house_icon(workplace_right,"Close workplace","<path d='M6 6l12 12M18 6L6 18'/>",_close_sheet)
  workplace_header.hide()
@@ -507,7 +510,7 @@ func _clear_sheet(kind:String,title:String):
  sheet_kind=kind;sheet_title.text=title;sheet_title.tooltip_text=title;info=null;gene_a=null;gene_b=null;lab_pickers.clear();lab_capsules.clear();lab_selected_slot=-1;lab_action=null
  resident_note=null;tenant_grid=null;tenant_area=null;tenant_cards.clear();house_upgrade_button=null;house_remove_button=null;house_confirm_remove=null
  house_move_button=null;house_shuttle_button=null;chosen_tenant=-1;_close_shuttle_tray();_close_vacancy();_close_tenant_detail()
- workplace_slots.clear();employee_choices.clear();workplace_timer=null;workplace_repair_button=null;workplace_rotate=null;workplace_move=null;workplace_sell=null;workplace_sale_confirm=null
+ workplace_slots.clear();employee_choices.clear();workplace_action_button=null;workplace_repair_button=null;workplace_rotate=null;workplace_move=null;workplace_sell=null;workplace_sale_confirm=null
  blueprint_selected=false;_hide_placement_actions()
  mode="Inspect"
  build_cards.clear();build_grid=null
@@ -1100,8 +1103,9 @@ func _open_workplace(i:int):
   _open_lab(i);return
  _clear_sheet("workplace",b.kind)
  workplace_title.text=b.kind;workplace_title.tooltip_text=city.workplace_label(i);workplace_title.add_theme_font_size_override("font_size",15 if b.kind.length()>18 else 19)
- workplace_timer=_button(sheet_content,"",_restart_selected_work)
- workplace_timer.add_theme_font_size_override("font_size",14)
+ workplace_action_button=_button(sheet_content,"",_restart_selected_work)
+ workplace_action_button.add_theme_font_size_override("font_size",14)
+ workplace_action_button.hide()
  workplace_repair_button=_button(sheet_content,"",_start_selected_repair)
  workplace_repair_button.custom_minimum_size.y=62
  workplace_repair_button.add_theme_font_size_override("font_size",14)
@@ -1212,11 +1216,11 @@ func _restart_selected_work():
    toast.text="Energize failed to save; please retry."
   else:toast.text="Energized %d workplaces. Cooldown: 1 hour."%targets.size()
   _refresh();queue_redraw();return
- var err=city.restart_work(selected)
- _say("Work session restarted." if err=="" else err)
+ # Normal work sessions are restarted exclusively by the map badge.
 
 func _resize_workplace(with_issue:bool):
- var height=clampf(176+55*workplace_slots.size(),270,750)+(66 if with_issue else 0)
+ var special=city.buildings[selected].remaining>0 or city.buildings[selected].kind==Model.ENERGY_BUILDING
+ var height=clampf(132+55*workplace_slots.size()+(48 if special else 0),216,750)+(66 if with_issue else 0)
  sheet_scroll.custom_minimum_size.y=height-64
  _set_sheet_geometry(Vector2(400,height))
 
@@ -1250,27 +1254,38 @@ func _refresh_workplace():
  workplace_full_icon.tooltip_text="Civic service · no staffing" if utility else ("Fully staffed: +50%" if full else "Fill every required slot for +50%")
  workplace_full_icon.mouse_filter=Control.MOUSE_FILTER_STOP
  var left=city.work_remaining(selected)
- var can_restart=left<=0 and city.workplace_income(selected,true)>0 and not city.is_hacked(selected)
- workplace_timer.text=("Construction: %ds"%ceili(b.remaining)) if b.remaining>0 else ("Tap to restart work" if can_restart else "Work time "+_work_time(left))
- if utility and b.remaining<=0:
-  if b.kind==Model.ENERGY_BUILDING:
-   var targets=city.energize_targets()
-   can_restart=city.energize_error()==""
-   workplace_timer.text="Energize all · %d workplaces"%targets.size() if city.energize_cooldown<=0 else "Cooldown · "+_work_time(city.energize_cooldown)
-   if targets.is_empty() and city.energize_cooldown<=0:workplace_timer.text="All staffed workplaces energized"
-   workplace_timer.tooltip_text="Refills staffed workplaces including ordinary damage; hacked systems must be repaired first."
-  else:workplace_timer.text="Name customization unlocked"
- workplace_timer.disabled=not can_restart
+ var can_restart=_can_recharge(selected)
+ workplace_timer.text=_work_time(left) if not utility else ""
+ workplace_timer.modulate=Color("fbe28c") if can_restart else Color.WHITE
+ workplace_timer.tooltip_text=""
+ var show_action=b.remaining>0 or (utility and b.kind==Model.ENERGY_BUILDING)
+ var action_changed=workplace_action_button.visible!=show_action
+ workplace_action_button.visible=show_action
  if b.remaining>0:
-  workplace_timer.text="Construction: %ds · Finish: %d shard(s)"%[ceili(b.remaining),city.shard_skip_cost(b.remaining)]
-  workplace_timer.disabled=false
+  workplace_timer.text="Construction"
+  workplace_action_button.text="Finish: %d shard(s) · %ds"%[city.shard_skip_cost(b.remaining),ceili(b.remaining)]
+  workplace_action_button.disabled=false
+  workplace_action_button.tooltip_text="Finish construction with Gene Shards."
+ elif utility and b.kind==Model.ENERGY_BUILDING:
+  var targets=city.energize_targets()
+  workplace_timer.text=_work_time(city.energize_cooldown) if city.energize_cooldown>0 else "Ready"
+  workplace_action_button.text="Energize all · %d workplaces"%targets.size() if city.energize_cooldown<=0 else "Cooldown · "+_work_time(city.energize_cooldown)
+  if targets.is_empty() and city.energize_cooldown<=0:workplace_action_button.text="All staffed workplaces energized"
+  workplace_action_button.disabled=city.energize_error()!=""
+  workplace_action_button.tooltip_text="Refills staffed workplaces including ordinary damage; hacked systems must be repaired first."
+ elif utility:
+  workplace_timer.text="Name editing unlocked"
+  workplace_timer.tooltip_text="Name customization unlocked"
  _refresh_repair()
+ if action_changed and not workplace_repair_button.visible:_resize_workplace(false)
+ elif action_changed:_resize_workplace(true)
  var lock=city.workplace_issue_error(selected)
  var locked=lock!=""
  if city.is_hacked(selected):
   workplace_timer.tooltip_text="Repair hacked system before energizing."
-  if left<=0:workplace_timer.text="Hacked · Repair required"
- elif not utility:workplace_timer.tooltip_text=("Energize at %d%% income; repair separately."%roundi(100*city.maintenance_factor(selected))) if locked else ""
+  if left<=0:workplace_timer.text="Hacked"
+ elif not utility:
+  workplace_timer.tooltip_text=("Energize at %d%% income; repair separately."%roundi(100*city.maintenance_factor(selected))) if locked else ("Tap the map lightning badge to recharge." if can_restart else "")
  workplace_rotate.disabled=b.remaining>0 or locked
  workplace_rotate.tooltip_text=lock
  workplace_move.disabled=locked
@@ -2197,6 +2212,46 @@ func _maintenance_badge_rect(i:int)->Rect2:
  var width=78.0 if issue.paid else 36.0
  return Rect2(center(city.buildings[i].pos)+Vector2(-width/2,-62),Vector2(width,34))
 
+# Compact map-only recharge target. No badge for idle unstaffed or hacked buildings.
+func _can_recharge(i:int)->bool:
+ return i>=0 and i<city.buildings.size() and city.work_remaining(i)<=0 and not city.is_hacked(i) and city.workplace_income(i,true)>0
+
+func _recharge_badge_rect(i:int)->Rect2:
+ if not _can_recharge(i):return Rect2()
+ var c=center(city.buildings[i].pos)+Vector2(0,-45)
+ var issue=_maintenance_badge_rect(i)
+ if issue.has_area():c.x=issue.end.x+15
+ return Rect2(c-Vector2(11,11),Vector2(22,22))
+
+func _draw_recharge_badge(i:int):
+ var r=_recharge_badge_rect(i)
+ if not r.has_area():return
+ var c=r.get_center()
+ draw_circle(c,11,Color("172f29"))
+ draw_arc(c,10,0,TAU,24,Color("f8db76"),1.5,true)
+ draw_colored_polygon(PackedVector2Array([c+Vector2(2,-8),c+Vector2(-5,1),c+Vector2(-1,1),c+Vector2(-2,8),c+Vector2(6,-2),c+Vector2(1,-2)]),Color("ffe38a"))
+
+func _recharge_badge_at(pos:Vector2)->int:
+ # First hit the drawn icon (topmost first), then allow a small touch tolerance.
+ for i in range(city.buildings.size()-1,-1,-1):
+  var r=_recharge_badge_rect(i)
+  if r.has_area() and r.has_point(pos):return i
+ var best=-1
+ var distance=INF
+ for i in range(city.buildings.size()-1,-1,-1):
+  var r=_recharge_badge_rect(i)
+  if not r.has_area() or not r.grow(4).has_point(pos):continue
+  var d=r.get_center().distance_squared_to(pos)
+  if d<distance:best=i;distance=d
+ return best
+
+func _energize_map_workplace(i:int):
+ if not _can_recharge(i):return
+ var err=city.restart_work(i)
+ if err!="":return
+ if sheet.visible:_close_sheet()
+ _say("Work session restarted.")
+
 func _draw_maintenance_badge(i:int):
  var issue=city.maintenance_state(i)
  if issue.is_empty():return
@@ -2276,12 +2331,15 @@ func _draw():
   if city.is_decoration(i):label+=" · +%d"%Model.SPECS[b.kind].happiness
   elif b.kind=="Genesis Lab":label=_lab_map_label()
   elif city.is_residence(i) and b.remaining<=0:label+=" · Lv."+str(b.level)
-  elif city.work_remaining(i)<=0 and city.workplace_income(i,true)>0:label+=(" · Hacked" if city.is_hacked(i) else " · Tap to work")
+  elif city.is_hacked(i):label+=" · Hacked"
   var font=ThemeDB.fallback_font;var w=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
   draw_rect(Rect2(c+Vector2(-w/2-4,-14),Vector2(w+8,18)),Color(0.06,0.12,0.16,0.92))
   draw_string(font,c+Vector2(-w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
  for i in range(city.buildings.size()):
   if not city.maintenance_state(i).is_empty() and visible_rect.has_point(center(city.buildings[i].pos)):_draw_maintenance_badge(i)
+ if mode=="Inspect" and not build_mode:
+  for i in range(city.buildings.size()):
+   if visible_rect.has_point(center(city.buildings[i].pos)):_draw_recharge_badge(i)
  if mode=="Move tenant":
   for i in _vacant_houses():
    var b=city.buildings[i]
@@ -2312,6 +2370,8 @@ func _zoom_at(factor:float,point:Vector2):
 
 func _map_click(pos:Vector2):
  if mode=="Inspect" and not build_mode:
+  var recharge=_recharge_badge_at(pos)
+  if recharge>=0:_energize_map_workplace(recharge);return
   for i in range(city.buildings.size()-1,-1,-1):
    if not city.maintenance_state(i).is_empty() and _maintenance_badge_rect(i).has_point(pos):
     _open_workplace(i);return
@@ -2347,7 +2407,6 @@ func _map_click(pos:Vector2):
   return
  var i=city.building_at(p)
  if i>=0:
-  if city.work_remaining(i)<=0 and city.workplace_income(i,true)>0 and not city.is_hacked(i):city.restart_work(i);_save_now()
   _open_workplace(i)
  elif city.roads.has(p):_open_road(p)
 

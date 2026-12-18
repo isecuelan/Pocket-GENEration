@@ -291,10 +291,15 @@ func run():
  await process_frame
  energy_ui.city._add(energy_ui.city.ENERGY_BUILDING,Vector2i(6,2),3,true);energy_ui.city.buildings[0].work_left=0
  energy_ui._open_workplace(3);energy_ui.saves.blocked=true
- energy_ui.workplace_timer.pressed.emit()
+ energy_ui.workplace_action_button.pressed.emit()
  check(energy_ui.city.energize_cooldown==0 and energy_ui.city.work_remaining(0)==0,"energize save failure rolls back all timer changes")
- energy_ui.saves.blocked=false;energy_ui.workplace_timer.pressed.emit()
+ energy_ui.saves.blocked=false;energy_ui.workplace_action_button.pressed.emit()
  check(energy_ui.city.energize_cooldown==3600 and energy_ui.city.work_remaining(0)==300,"energize retry checkpoints cooldown")
+ energy_ui._close_sheet();energy_ui.city.buildings[0].work_left=0
+ energy_ui._map_click(energy_ui._recharge_badge_rect(0).get_center())
+ var recharged_save=energy_ui.saves.load_city(Time.get_unix_time_from_system())
+ check(recharged_save.city.work_remaining(0)>295 and recharged_save.city.energize_cooldown>3595,"map badge immediately saves shift without changing citywide cooldown")
+
  root.remove_child(energy_ui);energy_ui.queue_free()
  var premium_model=Model.new();premium_model.gene_shards=20
  premium_model.open_premium_pack()
