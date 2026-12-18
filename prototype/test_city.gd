@@ -325,16 +325,24 @@ func _initialize():
  check(wildlife.survey_requirements("C010").has("Complete Power Station") and wildlife.survey_requirements("C012").has("Complete Observatory"),"later survey requires specified completed building")
  var grow=Model.new()
  var old_roads=grow.roads.duplicate();var old_buildings=grow.buildings.duplicate(true)
- check(grow.map_size()==8 and not grow.inside(Vector2i(8,0)) and grow.paint_terrain("Plains",Vector2i(8,0))!="","initial physical bounds are exactly 8x8")
- check(grow.expand().begins_with("Capacity") and grow.map_size()==9 and grow.capacity==40 and grow.coins==25000,"first expansion buys 10 capacity and 9x9 terrain")
+ check(grow.starter_tile(Vector2i(7,7)) and not grow.starter_tile(Vector2i(8,0)) and grow.inside(Vector2i(-1,-1)) and grow.terrain_kind(Vector2i(8,0))=="" and grow.terrain_kind(Vector2i(7,7))=="grass","starter grass only within 8x8; surrounding signed grid already available")
+ check(grow.paint_terrain("Plains",Vector2i(-2,0))=="" and grow.paint_terrain("Grass",Vector2i(8,0))=="" and grow.terrain_kind(Vector2i(-2,0))=="dirt" and grow.terrain_kind(Vector2i(8,0))=="grass" and grow.tile_used()==9 and grow.coins==50000,"free grass and plains outside starter grid before expansion")
+ var terrain_before=grow.terrain.duplicate()
+ check(grow.expand().begins_with("Capacity") and grow.terrain==terrain_before and grow.capacity==40 and grow.coins==25000,"first expansion buys 10 capacity only, not terrain")
  check(grow.roads==old_roads and grow.buildings==old_buildings and grow.tile_used()==9,"expansion preserves existing coordinates, roads and structures")
  check(grow.paint_terrain("Plains",Vector2i(8,8))=="" and grow.paint_terrain("Grass",Vector2i(8,8))=="" and grow.tile_used()==9 and grow.coins==25000,"new land free terrain, no capacity consumption")
  check(grow.move_road(Vector2i(3,7),Vector2i(8,8))=="" and grow.roads.size()==16 and grow.tile_used()==9 and grow.add_road(Vector2i(8,7))!="","starter road move into new land; unlock still enforced")
- var size_before=grow.map_size()
+ var size_before=grow.terrain.duplicate()
  grow.coins=0
- check(grow.expand()!="" and grow.map_size()==size_before and grow.capacity==40,"unaffordable expansion cannot grow map")
- grow.expansion_count=Model.MAX_MAP_SIZE-Model.SIZE;grow.coins=1e12
- check(grow.map_size()==64 and grow.expand().contains("limit") and not grow.inside(Vector2i(64,0)),"technical map limit prevents overflow")
+ check(grow.expand()!="" and grow.terrain==size_before and grow.capacity==40,"unaffordable expansion preserves terrain and capacity")
+ grow.expansion_count=Model.MAX_EXPANSIONS;grow.coins=1e12
+ check(grow.expand().contains("limit") and grow.inside(Vector2i(64,0)) and not grow.inside(Vector2i(Model.MAX_GRID_COORD+1,0)),"legacy capacity ceiling independent of technical coordinate guard")
+ var free_grid=Model.new()
+ var before_coins=free_grid.coins
+ check(free_grid.move_road(Vector2i(3,7),Vector2i(-1,0))=="" and free_grid.build("Basic Residence",Vector2i(-2,0),2)=="" and free_grid.tile_used()==10 and free_grid.coins==before_coins-5000,"build on negative empty grid before buying capacity using relocated road")
+ check(free_grid.build("Flower Bed",Vector2i(20,-4),3)=="" and free_grid.tile_used()==11 and free_grid.terrain_kind(Vector2i(19,-4))=="","disconnected decoration occupies only its own tile; no square filling")
+ free_grid.capacity=free_grid.tile_used()
+ check(free_grid.paint_terrain("Grass",Vector2i(-11,20))=="" and free_grid.build("Flower Bed",Vector2i(-10,20),3).contains("capacity"),"free terrain still possible at capacity; structure rejected")
  var house_specs={"Basic Residence":[2,1,2],"Family Residence":[4,2,10],"Luxury Residence":[6,3,30],"Modern Residence":[3,1,50],"Modern Family Residence":[5,2,80],"Modern Luxury Residence":[7,3,120],"Neo Residence":[4,1,150],"Neo Family Residence":[6,2,180],"Neo Luxury Residence":[8,3,220],"Neo Residential Complex":[10,4,250]}
  var probe=Model.new()
  for kind in house_specs:

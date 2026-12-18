@@ -75,7 +75,7 @@ func run():
  check(boundary_loaded.city.completed_building("Farm") and is_equal_approx(boundary_loaded.city.active_survey.remaining,survey_left-40),"offline survey resumes only after Farm completion boundary")
  var bad=before.duplicate(true);bad.coins=-10
  check(Store.restore(bad)==null,"negative coins rejected")
- bad=before.duplicate(true);bad.buildings[0].pos=Vector2i(-1,0)
+ bad=before.duplicate(true);bad.buildings[0].pos=Vector2i(-Model.MAX_GRID_COORD-1,0)
  check(Store.restore(bad)==null,"out-of-map structure rejected")
  bad=before.duplicate(true);bad.clones[0].building=999
  check(Store.restore(bad)==null,"dangling workplace reference rejected")
@@ -116,11 +116,20 @@ func run():
  var es=temp_store()
  check(es.write(expanded,meta(),7000),"expanded map and repeated residential types pass save validation")
  var el=Store.new(es.directory).load_city(7000)
- check(el.status=="loaded" and el.city.map_size()==10 and el.city.capacity==50 and Store.capture(el.city)==Store.capture(expanded),"map bounds derived from existing v1 expansion count and exact snapshot")
+ check(el.status=="loaded" and el.city.inside(Vector2i(-10,10)) and el.city.capacity==50 and Store.capture(el.city)==Store.capture(expanded),"expanded capacity and exact snapshot reload independently of grid")
  check(el.city.building_at(Vector2i(8,8))!=el.city.building_at(Vector2i(7,7)) and el.city.tile_used()==17,"V footprint with independent missing corner reloads correctly")
  var old=Model.new();old.expansion_count=2;old.capacity=50
  var migration=Store.restore(Store.capture(old))
- check(migration!=null and migration.map_size()==10 and migration.roads==old.roads and migration.buildings==old.buildings,"legacy v1 capacity-only save opens expanded map without coordinate shift")
+ check(migration!=null and migration.inside(Vector2i(-10,10)) and migration.terrain_kind(Vector2i(9,9))=="" and migration.roads==old.roads and migration.buildings==old.buildings,"legacy v1 save opens signed grid without shifting existing coordinates")
+ var signed=Model.new();signed.coins=100000
+ signed.paint_terrain("Grass",Vector2i(-9,-2));signed.paint_terrain("Plains",Vector2i(13,-5))
+ signed.move_road(Vector2i(3,7),Vector2i(-1,0));signed.build("Basic Residence",Vector2i(-2,0),2)
+ var signed_store=temp_store()
+ check(signed_store.write(signed,meta(),7000),"save accepts negative buildings, roads and explicit exterior grass")
+ var signed_load=signed_store.load_city(7000).city
+ check(Store.capture(signed_load)==Store.capture(signed) and signed_load.terrain_kind(Vector2i(-9,-2))=="grass" and signed_load.terrain_kind(Vector2i(13,-5))=="dirt","signed grid and sparse terrain round-trip exactly")
+ var bad_grid=Store.capture(signed);bad_grid.terrain[Vector2i(Model.MAX_GRID_COORD+1,0)]="grass"
+ check(Store.restore(bad_grid)==null,"out-of-range terrain rejected")
  var crowded=Model.new();crowded.expansion_count=10;crowded.capacity=130;crowded.coins=1e7
  for x in range(18):
   for y in range(18):

@@ -59,9 +59,9 @@ static func restore(state:Variant)->Model:
  if not state.roads_unlocked is bool or not state.duplicate_unlocked is bool or not state.name_edit_unlocked is bool or not _integer(state.survey_serial):return null
  for k in ["roads","terrain","known","creature_discovered","creature_inventory","card_claims","active_survey","exchange_history","exchange_transactions"]:
   if not state[k] is Dictionary:return null
- if not state.buildings is Array or not state.clones is Array or state.buildings.size()>Model.MAX_MAP_SIZE*Model.MAX_MAP_SIZE or state.clones.size()>Model.MAX_MAP_SIZE*Model.MAX_MAP_SIZE*4+6:return null
+ if not state.buildings is Array or not state.clones is Array or state.buildings.size()>Model.MAX_SAVED_STRUCTURES or state.clones.size()>Model.MAX_SAVED_STRUCTURES*4+6:return null
  var city=Model.new()
- city.expansion_count=state.expansion_count # derived map bounds; old schema remains readable
+ city.expansion_count=state.expansion_count # capacity only; signed grid independent of expansions
  var occupied={}
  for p in state.roads:
   if not p is Vector2i or not city.inside(p) or state.roads[p]!=true:return null
@@ -94,7 +94,7 @@ static func restore(state:Variant)->Model:
    if (issue.paid and issue.remaining<=0) or (not issue.paid and issue.remaining!=0):return null
  if used>state.capacity or not kinds.has("Town Hall") or not kinds.has("Genesis Lab"):return null
  for p in state.terrain:
-  if not p is Vector2i or not city.inside(p) or occupied.has(p) or state.terrain[p]!="dirt":return null
+  if not p is Vector2i or not city.inside(p) or occupied.has(p) or not state.terrain[p] in ["dirt","grass"]:return null
  for job in state.known:
   if not job is String or not city.profession_categories.has(job) or state.known[job]!=true:return null
  if not state.known.has("Mayor") or not state.known.has("Secretary"):return null

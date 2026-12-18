@@ -4,7 +4,7 @@ const SaveStore=preload("res://save_store.gd")
 const MaintenanceIcons=preload("res://maintenance_icons.gd")
 const BUILD_OPTIONS=["Grass","Plains","New road"]
 const TERRAIN_OPTIONS=["Grass","Plains","New road"]
-const NO_TILE=Vector2i(-1,-1)
+const NO_TILE=Vector2i(2147483647,2147483647) # negative grid coordinates are legitimate
 var city=Model.new()
 var expansion_button:Button
 var persistence_enabled=true
@@ -1764,10 +1764,10 @@ func _refresh():
  if sheet_kind in ["lab","lab_splice"]:_refresh_lab();return
  if not is_instance_valid(info):return
  if sheet_kind=="expansion":
-  var n=city.map_size()
-  info.text="%d → %d tiles | %s coins\nHappiness discount: %.2f%%\nMap %d×%d → %d×%d"%[city.capacity,city.capacity+10,_format(city.expansion_price()),city.happiness_discount()*100,n,n,n+1,n+1] if city.expansion_available() else "Prototype map limit: %d×%d"%[n,n]
+  info.text="%d → %d deployable tiles | %s coins\nHappiness discount: %.2f%%\nGrid already open in every direction."%[city.capacity,city.capacity+10,_format(city.expansion_price()),city.happiness_discount()*100] if city.expansion_available() else "Prototype capacity limit reached."
+  info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   expansion_button.disabled=not city.expansion_available() or city.coins<city.expansion_price()
-  expansion_button.text="Purchase +10 deployable tiles" if city.expansion_available() else "Map limit reached"
+  expansion_button.text="Purchase +10 deployable tiles" if city.expansion_available() else "Capacity limit reached"
  elif sheet_kind=="decoration" and city.is_decoration(selected):
   var spec=Model.SPECS[city.buildings[selected].kind]
   info.text="+%d happiness · %d tile(s)\nCity discount: %.2f%%"%[spec.happiness,spec.size.x*spec.size.y,city.happiness_discount()*100]
@@ -1799,40 +1799,65 @@ func _draw_maintenance_badge(i:int):
  if icon!=null:draw_texture_rect(icon,Rect2(rect.position+Vector2(3,3),Vector2(28,28)),false)
  if issue.paid:draw_string(ThemeDB.fallback_font,rect.position+Vector2(32,22),_lab_time(issue.remaining),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("fff2cf"))
 
+# Invert the view rectangle to determine just the visible grid coordinates.
+# Sort by x+y for depth; panning never iterates the entire coordinate space.
+func _visible_grid_cells(rect:Rect2)->Array[Vector2i]:
+ var corners=[tile_at(rect.position),tile_at(Vector2(rect.end.x,rect.position.y)),tile_at(rect.end),tile_at(Vector2(rect.position.x,rect.end.y))]
+ var low:Vector2i=corners[0];var high:Vector2i=corners[0]
+ for p in corners:
+  low=Vector2i(mini(low.x,p.x),mini(low.y,p.y))
+  high=Vector2i(maxi(high.x,p.x),maxi(high.y,p.y))
+ low-=Vector2i.ONE;high+=Vector2i.ONE
+ var bound=Model.MAX_GRID_COORD
+ low=Vector2i(maxi(low.x,-bound),maxi(low.y,-bound));high=Vector2i(mini(high.x,bound),mini(high.y,bound))
+ var cells:Array[Vector2i]=[]
+ if low.x>high.x or low.y>high.y:return cells
+ for layer in range(low.x+low.y,high.x+high.y+1):
+  for x in range(maxi(low.x,layer-high.y),mini(high.x,layer-low.y)+1):
+   var p=Vector2i(x,layer-x)
+   if rect.has_point(center(p)):cells.append(p)
+ return cells
+
 func _draw():
  draw_rect(Rect2(Vector2.ZERO,size),Color("172d28"))
  if textures.is_empty():return
  # Draw back to front: closer SW/SE cells cover the rear shared soil.
- var n=city.map_size()
  var occupied={};var kind_counts={}
  for i in range(city.buildings.size()):
   var building=city.buildings[i]
   kind_counts[building.kind]=int(kind_counts.get(building.kind,0))+1
   for p in city.building_cells(building):occupied[p]=i
  var visible_rect=Rect2(Vector2(-128,-96),size+Vector2(256,192))
- for layer in range(2*n-1):
-  for x in range(maxi(0,layer-n+1),mini(n-1,layer)+1):
-   var y=layer-x
-   var p=Vector2i(x,y);var c=center(p)
-   if not visible_rect.has_point(c):continue
-   var i:int=occupied.get(p,-1)
-   var t:Texture2D=textures[city.terrain.get(p,"grass")]
-   if city.roads.has(p):t=textures[city.road_mask(p)]
-   elif i>=0:t=textures[Model.SPECS[city.buildings[i].kind].base]
-   draw_texture_rect(t,Rect2(c-Vector2(64,32)*zoom,Vector2(128,76)*zoom),false)
-   if i<0 and not city.roads.has(p):
-    var outline=diamond(c);outline.append(outline[0]);draw_polyline(outline,Color(0.11,0.27,0.18,0.68),1.2,true)
-   if i>=0:
-    var b=city.buildings[i]
-    var tint=Color(0.30,0.68,0.71,0.43) if b.remaining<=0 else Color(0.90,0.68,0.31,0.55)
-    if city.is_decoration(i):tint=Color(0.45,0.78,0.30,0.48)
-    draw_colored_polygon(diamond(c),tint)
-    if selected==i:
-     var d=diamond(c);d.append(d[0]);draw_polyline(d,Color("ffe28a"),2)
-    if not city.is_decoration(i) and p==city.door_tile(b):
-     var d=Model.DIRS[b.face];var end=c+(center(p+d)-c)*0.5
-     draw_line(c,end,Color("d8f5f1"),4)
-     draw_circle(end,4,Color("f8df85"))
+ var visible_cells=_visible_grid_cells(visible_rect)
+ # Undeveloped cells show a high-contrast diamond grid behind the actual terrain,
+ # so the existing soil layers remain intact rather than being overdrawn.
+ for p in visible_cells:
+  if occupied.has(p) or city.roads.has(p) or city.terrain_kind(p)!="":continue
+  var outline=diamond(center(p));outline.append(outline[0])
+  draw_polyline(outline,Color("507867"),1.0,true)
+ for p in visible_cells:
+  var c=center(p)
+  var i:int=occupied.get(p,-1)
+  var material=city.terrain_kind(p)
+  var t:Texture2D=null
+  if city.roads.has(p):t=textures[city.road_mask(p)]
+  elif i>=0:t=textures[Model.SPECS[city.buildings[i].kind].base]
+  elif material!="":t=textures[material]
+  if t==null:continue
+  draw_texture_rect(t,Rect2(c-Vector2(64,32)*zoom,Vector2(128,76)*zoom),false)
+  if i<0 and not city.roads.has(p):
+   var outline=diamond(c);outline.append(outline[0]);draw_polyline(outline,Color(0.11,0.27,0.18,0.68),1.2,true)
+  if i>=0:
+   var b=city.buildings[i]
+   var tint=Color(0.30,0.68,0.71,0.43) if b.remaining<=0 else Color(0.90,0.68,0.31,0.55)
+   if city.is_decoration(i):tint=Color(0.45,0.78,0.30,0.48)
+   draw_colored_polygon(diamond(c),tint)
+   if selected==i:
+    var d=diamond(c);d.append(d[0]);draw_polyline(d,Color("ffe28a"),2)
+   if not city.is_decoration(i) and p==city.door_tile(b):
+    var d=Model.DIRS[b.face];var end=c+(center(p+d)-c)*0.5
+    draw_line(c,end,Color("d8f5f1"),4)
+    draw_circle(end,4,Color("f8df85"))
  for i in range(city.buildings.size()):
   var b=city.buildings[i];var c=center(b.pos)+Vector2(0,-8)
   if not visible_rect.has_point(c):continue

@@ -2,7 +2,9 @@ extends RefCounted
 class_name CityModel
 
 const SIZE = 8 # initial side length
-const MAX_MAP_SIZE=64
+const MAX_GRID_COORD=1024 # technical coordinate guard, never tied to capacity purchases
+const MAX_EXPANSIONS=56 # preserve existing prototype capacity/price ceiling
+const MAX_SAVED_STRUCTURES=4096
 const SHUTTLE_CAPACITY=6
 const ENERGY_BUILDING="Energy Control Center"
 const ENERGY_COOLDOWN=3600.0
@@ -30,7 +32,7 @@ const SPECS = Catalog.SPECS
 var coins:float = 50000.0
 var capacity:int = 30
 var roads:Dictionary = {}
-var terrain:Dictionary = {} # sparse plains; unspecified cells are grass
+var terrain:Dictionary = {} # sparse dirt and exterior grass; initial 8×8 defaults to grass
 var buildings:Array[Dictionary] = []
 var clones:Array[Dictionary] = []
 var known:Dictionary = {"Mayor":true,"Secretary":true}
@@ -88,14 +90,17 @@ static func pair_key(a:String,b:String)->String:
  v.sort()
  return "|".join(v)
 
-func map_size()->int:
- return mini(MAX_MAP_SIZE,SIZE+expansion_count)
-
 func expansion_available()->bool:
- return map_size()<MAX_MAP_SIZE
+ return expansion_count<MAX_EXPANSIONS
 
 func inside(p:Vector2i)->bool:
- return p.x>=0 and p.y>=0 and p.x<map_size() and p.y<map_size()
+ return absi(p.x)<=MAX_GRID_COORD and absi(p.y)<=MAX_GRID_COORD
+
+func starter_tile(p:Vector2i)->bool:
+ return p.x>=0 and p.y>=0 and p.x<SIZE and p.y<SIZE
+
+func terrain_kind(p:Vector2i)->String:
+ return terrain.get(p,"grass" if starter_tile(p) else "")
 
 func footprint(kind:String,face:int)->Vector2i:
  var s:Vector2i = SPECS[kind].size
@@ -369,8 +374,8 @@ func paint_terrain(kind:String,p:Vector2i)->String:
  if kind=="New road":return add_road(p)
  if kind not in ["Grass","Plains"]:return "Unknown terrain."
  if not inside(p) or roads.has(p) or building_at(p)>=0:return "Terrain requires an empty tile."
- if kind=="Grass":terrain.erase(p)
- else:terrain[p]="dirt"
+ if kind=="Grass" and starter_tile(p):terrain.erase(p)
+ else:terrain[p]="grass" if kind=="Grass" else "dirt"
  return ""
 
 func slot_count(i:int,job:String)->int:
@@ -988,16 +993,16 @@ func advance(delta:float)->void:
   delta-=step
 
 func expansion_base_price()->int:
- return roundi(25000*pow(1.25,mini(expansion_count,MAX_MAP_SIZE-SIZE)))
+ return roundi(25000*pow(1.25,mini(expansion_count,MAX_EXPANSIONS)))
 
 func expansion_price()->int:
  return discounted_price(expansion_base_price())
 
 func expand()->String:
- if not expansion_available():return "Prototype map limit reached."
+ if not expansion_available():return "Prototype capacity limit reached."
  var price=expansion_price()
  if coins<price:return "Not enough coins."
  coins-=price
  capacity+=10
  expansion_count+=1
- return "Capacity +10 · Map %d×%d"%[map_size(),map_size()]
+ return "Capacity +10"
